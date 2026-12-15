@@ -182,6 +182,9 @@ func (e *Engine) nextClock(now time.Time, hm string) (time.Time, error) {
 	return at, nil
 }
 
+// ReasonShownNow is the reason on a post the owner showed by hand.
+const ReasonShownNow = "shown now"
+
 // ShowNow shows a scheduled item, a saved message or a message from the
 // history right away, in the owner's lane. A scheduled item keeps its next
 // run.
@@ -194,7 +197,7 @@ func (e *Engine) ShowNow(c Caller, id string) (*Result, error) {
 		if err != nil {
 			return nil, err
 		}
-		t.show(p, nil, "shown now")
+		t.show(p, nil, ReasonShownNow)
 		return &Result{Content: fmt.Sprintf("On the board %s:\n%s", e.Until(t.st.Current), e.block(p.Cells)), Data: map[string]any{"id": p.ID}}, nil
 	})
 }

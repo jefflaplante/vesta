@@ -636,16 +636,18 @@ func TestNextView(t *testing.T) {
 		}
 		return nil
 	}
-	if it := row("LIGHTS OUT"); it["badge"] != "Skipped" || !strings.Contains(fmt.Sprint(it["menu"]), "unskip") {
+	if it := row("LIGHTS OUT"); it["badge"] != "Skipped" || !strings.Contains(fmt.Sprint(it["menu"]), "unskip") ||
+		fmt.Sprint(it["trailing"]) != "[remove unskip]" {
 		t.Errorf("skipped: %v", it)
 	}
 	r.rowAction(l, "unskip", lights)
 	r.rowAction(l, "disable", lights)
-	if it := row("LIGHTS OUT"); it["badge"] != "Off" || it["meta"] != nil || !strings.Contains(fmt.Sprint(it["menu"]), "enable") {
+	if it := row("LIGHTS OUT"); it["badge"] != "Off" || it["meta"] != nil || !strings.Contains(fmt.Sprint(it["menu"]), "enable") ||
+		fmt.Sprint(it["trailing"]) != "[remove enable]" {
 		t.Errorf("off: %v", it)
 	}
 	r.rowAction(l, "enable", lights)
-	if it := row("LIGHTS OUT"); it["badge"] != nil || it["meta"] != "10:30 PM" {
+	if it := row("LIGHTS OUT"); it["badge"] != nil || it["meta"] != "10:30 PM" || it["trailing"] != nil {
 		t.Errorf("on again: %v", it)
 	}
 
@@ -664,6 +666,12 @@ func TestNextView(t *testing.T) {
 	r.boardAction(compose, "save_item", "lunch <3", "left", nil)
 	if row("LUNCH ♥") == nil || r.shows() != "GOOD MORNING" {
 		t.Errorf("after save: %v, board %q", titles(list(r.scene("next"))), r.shows())
+	}
+	// Saved: Compose is empty again and offers Save and Schedule.
+	compose = r.scene("compose")
+	if b := composeActions(compose); b["save_item"] != nil || b["save"] == nil ||
+		draftBoard(compose)["caption"] != nil || draftBoard(compose)["compose"].(map[string]any)["text"] != "" {
+		t.Errorf("after saving the edit: %v", draftBoard(compose))
 	}
 
 	// Change time and Add ask with a form.
@@ -817,6 +825,14 @@ func TestHistoryView(t *testing.T) {
 	r.rowAction(l, "edit", first["ref"].(string))
 	if got := texts(r.scene("compose")); !strings.Contains(got, "RAIN AT 4") {
 		t.Errorf("edit:\n%s", got)
+	}
+
+	// A message shown by hand says so once; a changed setting is not a
+	// line of the tile.
+	r.ok(tap, "settings_set", `{"key":"jules.per_hour","value":"2"}`)
+	newest := list(r.scene("history"))["items"].([]any)[0].(map[string]any)
+	if newest["title"] != "WATER PLANTS" || newest["subtitle"] != "You · Shown" {
+		t.Errorf("after a setting: %v", newest)
 	}
 
 	// At most historyRows lines are drawn.

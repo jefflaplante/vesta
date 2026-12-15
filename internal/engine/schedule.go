@@ -162,6 +162,11 @@ func (e *Engine) EditItem(c Caller, id string, a ItemArgs) (*Result, error) {
 		sched.Items[i] = it
 		t.schedDirty = true
 		t.touch(ViewNext, ViewBoard)
+		// Compose was holding this message to edit, and its new text is
+		// now saved: Compose is done with it.
+		if a.Text != nil && t.st.Draft.EditingID == id {
+			t.setDraft("", t.st.Draft.Align, "")
+		}
 		return &Result{Content: fmt.Sprintf("Changed `%s`: %s.", it.ID, e.describeItem(it))}, nil
 	})
 }

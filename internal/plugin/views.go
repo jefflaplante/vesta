@@ -347,12 +347,16 @@ func (v *viewer) next() map[string]any {
 		if badge != "" {
 			item["badge"] = badge
 		}
+		// The swipe offers Skip next only where there is a next run to
+		// skip.
 		menu := []string{"show", "edit", "retime"}
 		switch {
 		case !it.Enabled:
 			menu = append(menu, "enable")
+			item["trailing"] = []string{"remove", "enable"}
 		case it.SkipNext:
 			menu = append(menu, "unskip", "disable")
+			item["trailing"] = []string{"remove", "unskip"}
 		default:
 			menu = append(menu, "skip", "disable")
 		}
@@ -500,6 +504,11 @@ var eventTones = map[string]string{
 func (v *viewer) history() map[string]any {
 	items := []any{}
 	for _, ev := range v.s.History {
+		// A changed setting is in the history file and `vesta history`;
+		// the tile is for what was on the board.
+		if ev.Event == engine.EventSettings {
+			continue
+		}
 		// Conduit wants a ref on every row of a list whose actions use one.
 		item := map[string]any{"id": "h" + ev.ID, "ref": ev.ID, "meta": v.e.When(v.s.Now, ev.At)}
 		if icon := eventIcons[ev.Event]; icon != "" {
@@ -541,7 +550,7 @@ func (v *viewer) what(ev engine.Event) string {
 		verb = ev.Event
 	}
 	s := who + " · " + verb
-	if ev.Reason != "" {
+	if ev.Reason != "" && ev.Reason != engine.ReasonShownNow {
 		s += ": " + ev.Reason
 	}
 	return s
