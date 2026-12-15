@@ -18,6 +18,9 @@ var transitionGetCmd = &cobra.Command{
 	Long:  `Display the current transition effect and speed settings.`,
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := noJSON(cmd); err != nil {
+			return err
+		}
 		// Note: The Vestaboard Read/Write API doesn't expose transition settings.
 		// This would require the Subscription API which uses a different auth mechanism.
 		fmt.Println("Transition settings are managed through the Vestaboard app.")
@@ -39,6 +42,9 @@ Available speeds: gentle, fast
 Note: Transition settings require the Subscription API.`,
 	Args: cobra.ExactArgs(1),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := noJSON(cmd); err != nil {
+			return err
+		}
 		transitionType := args[0]
 
 		// Validate type

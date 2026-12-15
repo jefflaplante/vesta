@@ -25,6 +25,25 @@ func init() {
 	rootCmd.PersistentFlags().BoolVar(&jsonFlag, "json", false, "print the result's data as JSON")
 }
 
+// printResult prints v the way every command prints with --json.
+func printResult(cmd *cobra.Command, v any) error {
+	out, err := json.MarshalIndent(v, "", "  ")
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(cmd.OutOrStdout(), string(out))
+	return nil
+}
+
+// noJSON refuses --json on a command that prints no result, so that a
+// script is not left parsing a sentence.
+func noJSON(cmd *cobra.Command) error {
+	if jsonFlag {
+		return fmt.Errorf("--json does not apply to `%s`: it prints no result", cmd.CommandPath())
+	}
+	return nil
+}
+
 func flagName(prop string) string { return strings.ReplaceAll(prop, "_", "-") }
 
 func toolCommand(t tools.Tool) *cobra.Command {
@@ -112,8 +131,9 @@ Use "-" to read the message from stdin:
 		res, err := tools.Call(e, engine.Caller{Origin: engine.OriginCLI}, name, raw)
 		if res != nil && err == nil {
 			if jsonFlag {
-				out, _ := json.MarshalIndent(res.Data, "", "  ")
-				fmt.Fprintln(cmd.OutOrStdout(), string(out))
+				if err := printResult(cmd, res.Data); err != nil {
+					return err
+				}
 			} else {
 				fmt.Fprintln(cmd.OutOrStdout(), strings.TrimSuffix(strings.ReplaceAll(res.Content, "```\n", ""), "\n```"))
 			}

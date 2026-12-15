@@ -251,6 +251,21 @@ State is a few JSON files in `~/.local/share/vesta` (`VESTA_DIR`, or `dir`
 in the config). `timezone` in the config (an IANA name) is the zone of the
 schedule and the quiet hours; the default is the machine's.
 
+### JSON output
+
+`--json` prints a command's result as JSON: every tool command, and `read`,
+`config show` (tokens masked) and `version`. A command that prints no result
+(`config set`, `transition`) refuses the flag.
+
+```sh
+vesta read --json            # {"device": "note", "cells": [[...], ...]}
+vesta read --json --decode   # {"device": "note", "rows": ["HELLO <3", "", ""], "text": "HELLO <3"}
+```
+
+`--decode` gives each row as text with vesta's own escape codes (`{red}`,
+`<3`, `{deg}`, `{N}` for a code with no character), so a row can be given
+back to `send`. `text` is the rows joined with line breaks.
+
 ### A board that is not there
 
 `VESTABOARD_API_MODE=fake` (or `api_mode: fake`) sends to a file,

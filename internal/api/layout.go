@@ -1,6 +1,7 @@
 package api
 
 import (
+	"strconv"
 	"strings"
 )
 
@@ -252,6 +253,34 @@ func CellsText(cells [][]int, device string) string {
 		}
 		return " "
 	})
+}
+
+// CellsRows is CellsText one string per row, every row kept, with spaces
+// at row ends dropped. A code with no character is written {N}, which
+// `send` reads back as that code.
+func CellsRows(cells [][]int, device string) []string {
+	out := make([]string, len(cells))
+	for r, row := range cells {
+		var sb strings.Builder
+		for _, code := range row {
+			switch name, isColor := colorNames[code]; {
+			case isColor:
+				sb.WriteString("{" + name + "}")
+			case code == 62 && device == "flagship":
+				sb.WriteString("{deg}")
+			case code == 62:
+				sb.WriteString("<3")
+			default:
+				if ch, ok := codeRune(code); ok {
+					sb.WriteRune(ch)
+				} else {
+					sb.WriteString("{" + strconv.Itoa(code) + "}")
+				}
+			}
+		}
+		out[r] = strings.TrimRight(sb.String(), " ")
+	}
+	return out
 }
 
 // CellsPlain draws a board as plain monospaced text: a square for a color

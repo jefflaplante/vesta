@@ -21,6 +21,14 @@ var configShowCmd = &cobra.Command{
 	Long:  `Display the current configuration settings (tokens are masked).`,
 	Args:  cobra.NoArgs,
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if jsonFlag {
+			// Masked here as well: this output ends up in logs.
+			return printResult(cmd, map[string]any{
+				"token": cfg.MaskedToken(), "device": cfg.Device, "api_mode": cfg.APIMode,
+				"local_url": cfg.LocalURL, "local_token": cfg.MaskedLocalToken(),
+				"timezone": cfg.Timezone, "dir": cfg.StateDir(),
+			})
+		}
 		fmt.Printf("Token:       %s\n", cfg.MaskedToken())
 		fmt.Printf("Device:      %s\n", cfg.Device)
 		fmt.Printf("API Mode:    %s\n", cfg.APIMode)
@@ -72,6 +80,9 @@ Examples:
   vesta config set local-token      # prompts securely`,
 	Args: cobra.RangeArgs(1, 2),
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if err := noJSON(cmd); err != nil {
+			return err
+		}
 		key := args[0]
 
 		switch key {

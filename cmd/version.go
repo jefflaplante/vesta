@@ -15,8 +15,12 @@ var (
 var versionCmd = &cobra.Command{
 	Use:   "version",
 	Short: "Print version information",
-	Run: func(cmd *cobra.Command, args []string) {
-		fmt.Printf("vesta %s (%s) built %s\n", Version, Commit, BuildDate)
+	RunE: func(cmd *cobra.Command, args []string) error {
+		if jsonFlag {
+			return printResult(cmd, map[string]any{"version": Version, "commit": Commit, "built": BuildDate})
+		}
+		fmt.Fprintf(cmd.OutOrStdout(), "vesta %s (%s) built %s\n", Version, Commit, BuildDate)
+		return nil
 	},
 }
 
