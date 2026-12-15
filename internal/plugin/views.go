@@ -2,6 +2,7 @@ package plugin
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -54,7 +55,11 @@ func (p *Plugin) View(name string) (*ViewResult, error) {
 			title = v.Title
 		}
 	}
-	return &ViewResult{OK: true, Title: title, Root: draw(&viewer{e: p.Engine, s: snap})}, nil
+	res := &ViewResult{OK: true, Title: title, Root: draw(&viewer{e: p.Engine, s: snap})}
+	if name == engine.ViewBoard {
+		res.Span = 2 // the board reads best at two columns
+	}
+	return res, nil
 }
 
 type viewer struct {
@@ -85,11 +90,15 @@ func button(id, label, tool string, args map[string]any) map[string]any {
 		"plugin": map[string]any{"tool": tool, "args": args}}
 }
 
-// toggle is a button drawn as a small square, filled in when on.
-func toggle(id, label string, on bool, tool string, args map[string]any) map[string]any {
-	b := button(id, label, tool, args)
-	b["style"], b["on"] = "square", on
-	return b
+// switchRow is one row of a list of switches: a check mark when on, and a
+// tap runs the list's action named tap with the row's ref.
+func switchRow(id, ref, title string, on bool, tap string) map[string]any {
+	it := map[string]any{"id": id, "ref": ref, "title": title, "meta": "Off", "tone": "muted", "tap": tap}
+	if on {
+		it["meta"], it["icon"] = "On", "check"
+		delete(it, "tone")
+	}
+	return it
 }
 
 // rowAction is a list action that calls a tool with the row's ref as id.
@@ -416,21 +425,33 @@ func (v *viewer) jules() map[string]any {
 	s := v.s.State.Settings
 	set := func(key string, value any) map[string]any { return map[string]any{"key": key, "value": value} }
 
-	kids := []any{toggle("enabled", "Jules may post", s.Jules.Enabled, "settings_set", set("jules.enabled", "toggle"))}
-
+	// The switches are rows of a list, so each has room for its name at
+	// any tile width: a tap flips one.
+	flip := map[string]any{"id": "flip", "label": "Turn on or off", "icon": "check", "tone": "accent", "effect": "keep", "undo": false,
+		"plugin": map[string]any{"tool": "settings_set", "args": set("{{item.ref}}", "toggle")}}
+	rows := []any{switchRow("enabled", "jules.enabled", "Jules may post", s.Jules.Enabled, "flip")}
 	if s.Jules.Enabled {
 		for _, k := range engine.Kinds {
-			kids = append(kids, toggle("kind_"+k, kindNames[k], s.Jules.Kinds[k], "settings_set", set("jules.kinds."+k, "toggle")))
+			rows = append(rows, switchRow("kind_"+k, "jules.kinds."+k, kindNames[k], s.Jules.Kinds[k], "flip"))
 		}
-		chips := []any{}
+	}
+	kids := []any{map[string]any{"type": "list", "id": "limits", "actions": []any{flip}, "items": rows}}
+
+	if s.Jules.Enabled {
+		rate := map[string]any{"id": "rate", "label": "Choose", "icon": "check", "tone": "accent", "effect": "keep", "undo": false,
+			"plugin": map[string]any{"tool": "settings_set", "args": set("jules.per_hour", "{{item.ref}}")}}
+		rates := []any{}
 		for _, n := range []int{1, 2, 4, 0} {
 			label := fmt.Sprintf("%d an hour", n)
 			if n == 0 {
 				label = "No limit"
 			}
-			chips = append(chips, toggle(fmt.Sprintf("rate_%d", n), label, s.Jules.PerHour == n, "settings_set", set("jules.per_hour", n)))
+			choice := switchRow(fmt.Sprintf("rate_%d", n), strconv.Itoa(n), label, s.Jules.PerHour == n, "rate")
+			delete(choice, "meta") // one of four: the check mark says which
+			rates = append(rates, choice)
 		}
-		kids = append(kids, text("At most", "label"), row(chips...))
+		kids = append(kids, text("At most", "label"),
+			map[string]any{"type": "list", "id": "rate", "actions": []any{rate}, "items": rates})
 	}
 
 	var rules []string

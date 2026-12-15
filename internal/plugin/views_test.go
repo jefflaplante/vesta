@@ -692,17 +692,45 @@ func TestNextView(t *testing.T) {
 	r.checkAll()
 }
 
+// switches is the rows of the lists of switches by id, and flipSwitch taps
+// one the way Conduit does: the action its row names, with the row's ref.
+func switches(root map[string]any) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	walk(root, func(n map[string]any) {
+		if n["type"] != "list" {
+			return
+		}
+		for _, it := range n["items"].([]any) {
+			it := it.(map[string]any)
+			it["_list"] = n
+			out[it["id"].(string)] = it
+		}
+	})
+	return out
+}
+
+func (r *rig) flipSwitch(root map[string]any, id string) {
+	r.t.Helper()
+	it := switches(root)[id]
+	if it == nil {
+		r.t.Fatalf("no switch %q", id)
+	}
+	r.rowAction(it["_list"].(map[string]any), it["tap"].(string), it["ref"].(string))
+}
+
+func isOn(it map[string]any) bool { return it != nil && it["icon"] == "check" }
+
 func TestJulesView(t *testing.T) {
 	r := newRig(t)
 	jules := r.scene("jules")
-	b := buttons(jules)
-	if b["enabled"]["on"] != true || b["enabled"]["style"] != "square" || b["enabled"]["label"] != "Jules may post" {
-		t.Fatalf("switch: %v", b["enabled"])
+	sw := switches(jules)
+	if !isOn(sw["enabled"]) || sw["enabled"]["title"] != "Jules may post" || sw["enabled"]["tap"] != "flip" {
+		t.Fatalf("switch: %v", sw["enabled"])
 	}
 	for id, on := range map[string]bool{"kind_brief": true, "kind_meeting": true, "kind_nudge": false, "kind_alert": true, "kind_idle": false,
 		"rate_1": false, "rate_2": true, "rate_4": false, "rate_0": false} {
-		if b[id] == nil || b[id]["on"] != on {
-			t.Errorf("%s: %v", id, b[id])
+		if sw[id] == nil || isOn(sw[id]) != on {
+			t.Errorf("%s: %v", id, sw[id])
 		}
 	}
 	if got := texts(jules); !strings.Contains(got, "Quiet 10 PM to 7 AM. At most 2 an hour. Never over a held message.") {
@@ -711,26 +739,26 @@ func TestJulesView(t *testing.T) {
 
 	// The nudge switch lets a nudge through.
 	r.refused(unasked, "post", `{"text":"stretch","kind":"nudge"}`, "nudge")
-	r.press(jules, "kind_nudge")
+	r.flipSwitch(jules, "kind_nudge")
 	r.ok(unasked, "post", `{"text":"stretch","kind":"nudge"}`)
 	if r.shows() != "STRETCH" {
 		t.Errorf("board %q", r.shows())
 	}
 
-	r.press(jules, "rate_0")
+	r.flipSwitch(jules, "rate_0")
 	jules = r.scene("jules")
-	if b := buttons(jules); b["rate_0"]["on"] != true || b["rate_2"]["on"] != false {
-		t.Errorf("rate: %v", b)
+	if sw := switches(jules); !isOn(sw["rate_0"]) || isOn(sw["rate_2"]) {
+		t.Errorf("rate: %v", sw)
 	}
 	if got := texts(jules); strings.Contains(got, "At most") && strings.Contains(got, "an hour.") {
 		t.Errorf("no limit still says a limit:\n%s", got)
 	}
 
 	// Off hides the detail and refuses every post.
-	r.press(jules, "enabled")
+	r.flipSwitch(jules, "enabled")
 	jules = r.scene("jules")
-	if b := buttons(jules); len(b) != 3 || b["enabled"]["on"] != false || b["quiet"] == nil || b["quiet_off"] == nil {
-		t.Errorf("off: %v", b)
+	if sw, b := switches(jules), buttons(jules); len(sw) != 1 || isOn(sw["enabled"]) || len(b) != 2 || b["quiet"] == nil || b["quiet_off"] == nil {
+		t.Errorf("off: %v %v", sw, b)
 	}
 	// Quiet hours are set with a form that starts from the hours as they are.
 	q := buttons(jules)["quiet"]["form"].(map[string]any)["fields"].([]any)

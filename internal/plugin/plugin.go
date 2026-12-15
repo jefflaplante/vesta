@@ -81,6 +81,8 @@ type ViewResult struct {
 	OK    bool   `json:"ok"`
 	Title string `json:"title,omitempty"`
 	Root  any    `json:"root,omitempty"`
+	// Span is how many columns wide the tile starts on a wide layout.
+	Span  int    `json:"span,omitempty"`
 	Error string `json:"error,omitempty"`
 }
 
