@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jefflaplante/vesta/internal/api"
 )
 
 // scene draws a view and returns it as Conduit would read it: plain JSON.
@@ -41,8 +43,20 @@ func walk(n map[string]any, visit func(map[string]any)) {
 func texts(root map[string]any) string {
 	var out []string
 	walk(root, func(n map[string]any) {
-		if n["type"] == "text" {
+		switch n["type"] {
+		case "text":
 			out = append(out, n["value"].(string))
+		case "flapboard":
+			// The rows as the gateway's text form has them.
+			var cells [][]int
+			for _, row := range n["cells"].([]any) {
+				var codes []int
+				for _, c := range row.([]any) {
+					codes = append(codes, int(c.(float64)))
+				}
+				cells = append(cells, codes)
+			}
+			out = append(out, strings.Join(api.CellsPlain(cells, n["device"].(string)), "\n"), n["caption"].(string))
 		}
 	})
 	return strings.Join(out, "\n")
@@ -145,6 +159,27 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 		case "text":
 			if n["value"] == nil {
 				t.Errorf("%s: a text node with no value", name)
+			}
+		case "flapboard":
+			rows, _ := n["rows"].(float64)
+			cols, _ := n["cols"].(float64)
+			cells, _ := n["cells"].([]any)
+			if rows < 1 || rows > 6 || cols < 1 || cols > 22 || len(cells) != int(rows) {
+				t.Errorf("%s: a board of %v by %v with %d rows of cells", name, rows, cols, len(cells))
+			}
+			for _, row := range cells {
+				row, _ := row.([]any)
+				if len(row) != int(cols) {
+					t.Errorf("%s: a row of %d cells, want %v", name, len(row), cols)
+				}
+				for _, c := range row {
+					if code, ok := c.(float64); !ok || code < 0 || code > 71 || code != float64(int(code)) {
+						t.Errorf("%s: cell %v", name, c)
+					}
+				}
+			}
+			if d := n["device"]; d != "note" && d != "flagship" {
+				t.Errorf("%s: device %v", name, d)
 			}
 		case "action":
 			aid, _ := n["action_id"].(string)

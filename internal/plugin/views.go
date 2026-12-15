@@ -139,11 +139,11 @@ func plural(n int, one, many string) string {
 
 // ─── board ──────────────────────────────────────────────────────────────────
 
-// board is the board itself. Until Conduit has a split-flap node the rows
-// are monospaced text, one line per row.
+// board is the board itself, as Conduit's flapboard node: the character
+// code of every flap, which a client draws and flips. A client that cannot
+// is sent the rows as text by the gateway.
 func (v *viewer) board() map[string]any {
 	st := v.s.State
-	kids := []any{text(v.rows(v.s.Cells), "mono")}
 
 	caption := "Blank"
 	if c := st.Current; c != nil {
@@ -153,7 +153,14 @@ func (v *viewer) board() map[string]any {
 		}
 		caption = fmt.Sprintf("%s · since %s · %s", who, v.e.When(v.s.Now, c.ShownAt), v.e.Until(c))
 	}
-	kids = append(kids, text(caption, "caption"))
+	cols := 0
+	if len(v.s.Cells) > 0 {
+		cols = len(v.s.Cells[0])
+	}
+	kids := []any{map[string]any{
+		"type": "flapboard", "id": "board", "rows": len(v.s.Cells), "cols": cols,
+		"cells": v.s.Cells, "device": v.e.Device, "caption": caption,
+	}}
 
 	if st.Hold.On {
 		held := "Held"

@@ -4,7 +4,7 @@ package plugin
 // prompt. Conduit refuses a guide over 4000 characters.
 const Guide = `The owner has a small split-flap message board at home. These tools are the only way to it.
 
-**What fits.** 3 lines of 15 flaps, 45 in all. Upper case letters, digits, spaces and ` + "`" + `!@#$()-+&=;:'"%,./?` + "`" + ` only; lower case is shown as upper case and anything else becomes a blank. Words wrap; a word longer than 15 is cut. ` + "`\\n`" + ` starts a new line. Escape codes, each one flap: ` + "`{red}` `{orange}` `{yellow}` `{green}` `{blue}` `{violet}` `{white}`" + ` are colored flaps and ` + "`<3`" + ` is a heart. Short beats clever: write for a glance from across the room.
+**What fits.** 3 lines of 15 flaps, 45 in all. Upper case letters, digits, spaces and ` + "`" + `!@#$()*-+&=;:'"%,./?` + "`" + ` only; lower case is shown as upper case and anything else becomes a blank. Words wrap; a word longer than 15 is cut. ` + "`\\n`" + ` starts a new line. Escape codes, each one flap: ` + "`{red}` `{orange}` `{yellow}` `{green}` `{blue}` `{violet}` `{white}`" + ` are colored flaps and ` + "`<3`" + ` is a heart. Short beats clever: write for a glance from across the room.
 
 **Always call ` + "`preview`" + ` first.** It shows the three lines exactly as the board would and says whether the message fits. A message that does not fit is refused, so shorten it and preview again before you send or post.
 
