@@ -868,7 +868,7 @@ func TestShowNowSavedAndDraft(t *testing.T) {
 	r := newRig(t)
 	id := func(res *Result) string { return res.Data.(map[string]any)["id"].(string) }
 	item := id(r.must(r.e.AddItem(cli, ItemArgs{Text: strp("LUNCH\nWALK REX"), At: strp("12:00"), Repeat: strp(RepeatDaily), DwellMinutes: intp(60)})))
-	saved := id(r.must(r.e.SaveMessage(tap, "<3 WELCOME <3", "center")))
+	saved := id(r.must(r.e.SaveMessage(tap, "<3 WELCOME <3", "center", "")))
 	old := id(r.must(r.e.Send(tap, send("BACK IN 5"))))
 
 	r.must(r.e.ShowNow(tap, item))
@@ -983,7 +983,7 @@ func TestConcurrentCalls(t *testing.T) {
 		}
 		go func(i int) {
 			defer wg.Done()
-			_, err := mk().SaveMessage(tap, fmt.Sprintf("SAVED %d", i), "left")
+			_, err := mk().SaveMessage(tap, fmt.Sprintf("SAVED %d", i), "left", "")
 			errs <- err
 		}(i)
 		go func(i int) {

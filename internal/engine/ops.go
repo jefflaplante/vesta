@@ -238,8 +238,9 @@ func (t *tx) find(id string) (Post, error) {
 	return Post{}, refuse("no scheduled item, saved message or history line has the id %q", id)
 }
 
-// SaveMessage keeps a message to show again.
-func (e *Engine) SaveMessage(c Caller, text, align string) (*Result, error) {
+// SaveMessage keeps a message to show again. With the id of a saved
+// message it replaces that one, which keeps its id and its place.
+func (e *Engine) SaveMessage(c Caller, text, align, id string) (*Result, error) {
 	return e.update(c, func(t *tx) (*Result, error) {
 		p, err := e.newPost(text, align, AuthorOwner, "", 0, "")
 		if err != nil {
@@ -248,6 +249,22 @@ func (e *Engine) SaveMessage(c Caller, text, align string) (*Result, error) {
 		saved, err := t.savedList()
 		if err != nil {
 			return nil, err
+		}
+		if id != "" {
+			for i, m := range saved.Messages {
+				if m.ID != id {
+					continue
+				}
+				saved.Messages[i].Text, saved.Messages[i].Align = p.Text, p.Align
+				t.savedDirty = true
+				t.touch(ViewCompose)
+				// Compose was holding this message to edit: it is done.
+				if t.st.Draft.EditingID == id {
+					t.setDraft("", t.st.Draft.Align, "")
+				}
+				return &Result{Content: fmt.Sprintf("Changed `%s`.", id), Data: map[string]any{"id": id}}, nil
+			}
+			return nil, refuse("no saved message has the id %q", id)
 		}
 		if len(saved.Messages) >= MaxSavedMessages {
 			return nil, refuse("there are already %d saved messages; remove one first", MaxSavedMessages)

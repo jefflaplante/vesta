@@ -224,7 +224,14 @@ func (v *viewer) compose() map[string]any {
 		actions = append(actions, action("save_item", "Save to schedule", "schedule_edit",
 			map[string]any{"id": d.EditingID, "text": "{{input.text}}", "align": "{{input.align}}"}))
 	} else {
-		actions = append(actions, action("save", "Save", "saved_add", msg))
+		save := msg
+		// Editing a saved message: Save replaces it. Anything else (a
+		// history line, new text) is saved as a new message.
+		if v.isSaved(d.EditingID) {
+			caption = "Editing a saved message"
+			save = map[string]any{"id": d.EditingID, "text": "{{input.text}}", "align": "{{input.align}}"}
+		}
+		actions = append(actions, action("save", "Save", "saved_add", save))
 		later := action("later", "Schedule", "schedule_add", map[string]any{
 			"text": "{{input.text}}", "align": "{{input.align}}", "at": "{{form.at}}", "repeat": "{{form.repeat}}"})
 		later["form"] = scheduleForm("Schedule this message", false)
@@ -280,6 +287,15 @@ func scheduleForm(title string, withText bool) map[string]any {
 			map[string]any{"value": engine.RepeatWeekends, "label": "Weekends"},
 		}})
 	return map[string]any{"title": title, "fields": fields}
+}
+
+func (v *viewer) isSaved(id string) bool {
+	for _, m := range v.s.Saved {
+		if m.ID == id && id != "" {
+			return true
+		}
+	}
+	return false
 }
 
 func (v *viewer) isScheduled(id string) bool {

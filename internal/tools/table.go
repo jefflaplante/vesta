@@ -136,11 +136,11 @@ func All() []Tool {
 			Run: func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) { return e.ListSchedule() },
 		},
 		{
-			Name: "saved_add", Desc: "Keep a message to show again later.",
+			Name: "saved_add", Desc: "Keep a message to show again later. With the id of a saved message, replace that one.",
 			Write: true, Changes: []string{engine.ViewCompose},
-			Props: []Prop{propText, propAlign}, Required: []string{"text"}, Positional: "text",
+			Props: []Prop{propText, propAlign, propID}, Required: []string{"text"}, Positional: "text",
 			Run: func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
-				return e.SaveMessage(c, a.Str("text"), a.Str("align"))
+				return e.SaveMessage(c, a.Str("text"), a.Str("align"), a.Str("id"))
 			},
 		},
 		{

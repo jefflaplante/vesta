@@ -585,7 +585,35 @@ func TestComposeView(t *testing.T) {
 	if got := texts(r.scene("compose")); !strings.Contains(got, "   BACK SOON   ") {
 		t.Errorf("edit:\n%s", got)
 	}
-	r.rowAction(l, "remove", refOf(l, "BACK SOON"))
+	// Save while editing a saved message replaces it, in its place, and
+	// Compose is done with it.
+	compose = r.scene("compose")
+	if draftBoard(compose)["caption"] != "Editing a saved message" {
+		t.Errorf("caption: %v", draftBoard(compose)["caption"])
+	}
+	r.boardAction(compose, "save", "back at 3", "left", nil)
+	compose = r.scene("compose")
+	if got := strings.Join(titles(list(compose)), "|"); got != "BACK AT 3|GONE FISHING|TACO ♥ NIGHT" {
+		t.Errorf("after saving the edit: %s", got)
+	}
+	if b := draftBoard(compose); b["caption"] != nil || b["compose"].(map[string]any)["text"] != "" {
+		t.Errorf("compose after saving the edit: %v", b)
+	}
+	// Edit on a history line loads its text as a new message: Save adds.
+	r.ok(tap, "send", `{"text":"dinner at 7"}`)
+	h := list(r.scene("history"))
+	r.rowAction(h, "edit", refOf(h, "DINNER AT 7"))
+	compose = r.scene("compose")
+	if draftBoard(compose)["caption"] != nil {
+		t.Errorf("history edit caption: %v", draftBoard(compose)["caption"])
+	}
+	r.boardAction(compose, "save", "dinner at 8", "left", nil)
+	l = list(r.scene("compose"))
+	if got := strings.Join(titles(l), "|"); got != "BACK AT 3|GONE FISHING|TACO ♥ NIGHT|DINNER AT 8" {
+		t.Errorf("after saving a history edit: %s", got)
+	}
+	r.rowAction(l, "remove", refOf(l, "DINNER AT 8"))
+	r.rowAction(l, "remove", refOf(l, "BACK AT 3"))
 	if got := strings.Join(titles(list(r.scene("compose"))), "|"); got != "GONE FISHING|TACO ♥ NIGHT" {
 		t.Errorf("after remove: %s", got)
 	}
