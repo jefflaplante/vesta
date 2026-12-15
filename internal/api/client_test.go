@@ -38,8 +38,8 @@ func TestCharToDisplay_SpecialChars(t *testing.T) {
 	}{
 		{0, " "}, // blank
 		{37, "!"}, {38, "@"}, {39, "#"}, {40, "$"},
-		{41, "("}, {42, ")"}, {44, "-"}, {45, "+"},
-		{46, "&"}, {47, "="}, {48, ";"}, {49, ":"},
+		{41, "("}, {42, ")"}, {43, "*"}, {44, "-"},
+		{46, "+"}, {47, "&"}, {48, "="}, {49, ";"}, {50, ":"},
 		{52, "'"}, {53, "\""}, {54, "%"}, {55, ","},
 		{56, "."}, {59, "/"}, {60, "?"},
 	}
@@ -79,7 +79,7 @@ func TestCharToDisplay_Colors(t *testing.T) {
 
 func TestCharToDisplay_Unknown(t *testing.T) {
 	// Codes not in any range should return "?"
-	unknowns := []int{43, 50, 51, 57, 58, 61, 72, 100, -1}
+	unknowns := []int{45, 51, 57, 58, 61, 72, 100, -1}
 	for _, code := range unknowns {
 		got := CharToDisplay(code)
 		if got != "?" {

@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
-	"github.com/jeff/vesta/internal/config"
+	"github.com/jefflaplante/vesta/internal/config"
 )
 
 const (
@@ -176,13 +177,6 @@ func (c *Client) Send(characters [][]int) error {
 	return nil
 }
 
-// ReadResponse represents the response from reading the board
-type ReadResponse struct {
-	CurrentMessage struct {
-		Layout json.RawMessage `json:"layout"`
-	} `json:"currentMessage"`
-}
-
 // Read retrieves the current board state
 func (c *Client) Read() ([][]int, error) {
 	req, err := http.NewRequest("GET", c.baseURL, nil)
@@ -208,35 +202,55 @@ func (c *Client) Read() ([][]int, error) {
 		return nil, fmt.Errorf("API error (status %d): %s", resp.StatusCode, string(bodyBytes))
 	}
 
-	// Local API returns the array directly, cloud API wraps it
-	if c.mode == ModeLocal {
+	layout, err := parseLayout(bodyBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse layout: %w", err)
+	}
+	return layout, nil
+}
+
+// parseLayout reads the rows of codes out of a read's answer. The boards
+// and the cloud do not agree on its shape: the bare rows, the rows under
+// "message" or "layout", or under "currentMessage", and in any of those
+// places the rows may be a string holding JSON.
+func parseLayout(body []byte) ([][]int, error) {
+	body = bytes.TrimSpace(body)
+	if len(body) == 0 {
+		return nil, fmt.Errorf("the answer is empty")
+	}
+	switch body[0] {
+	case '[':
 		var layout [][]int
-		if err := json.Unmarshal(bodyBytes, &layout); err != nil {
-			return nil, fmt.Errorf("failed to parse layout: %w", err)
+		if err := json.Unmarshal(body, &layout); err != nil {
+			return nil, err
 		}
 		return layout, nil
-	}
-
-	// Cloud API response parsing
-	var readResp ReadResponse
-	if err := json.Unmarshal(bodyBytes, &readResp); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	// Try to parse layout as [][]int first
-	var layout [][]int
-	if err := json.Unmarshal(readResp.CurrentMessage.Layout, &layout); err != nil {
-		// Layout might be a string-encoded array, try parsing it
-		var layoutStr string
-		if err := json.Unmarshal(readResp.CurrentMessage.Layout, &layoutStr); err != nil {
-			return nil, fmt.Errorf("failed to parse layout: %w", err)
+	case '"':
+		var inner string
+		if err := json.Unmarshal(body, &inner); err != nil {
+			return nil, err
 		}
-		if err := json.Unmarshal([]byte(layoutStr), &layout); err != nil {
-			return nil, fmt.Errorf("failed to parse layout string: %w", err)
+		return parseLayout([]byte(inner))
+	case '{':
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(body, &obj); err != nil {
+			return nil, err
 		}
+		for _, key := range []string{"message", "layout", "currentMessage"} {
+			if raw, ok := obj[key]; ok {
+				if layout, err := parseLayout(raw); err == nil {
+					return layout, nil
+				}
+			}
+		}
+		keys := make([]string, 0, len(obj))
+		for k := range obj {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		return nil, fmt.Errorf("no rows of codes in an answer with the keys %v", keys)
 	}
-
-	return layout, nil
+	return nil, fmt.Errorf("the answer is not JSON rows of codes")
 }
 
 // ANSI color codes for terminal display
@@ -255,46 +269,6 @@ const (
 // CharToDisplay converts a character code back to a displayable character
 func CharToDisplay(code int) string {
 	switch code {
-	case 0:
-		return " "
-	case 37:
-		return "!"
-	case 38:
-		return "@"
-	case 39:
-		return "#"
-	case 40:
-		return "$"
-	case 41:
-		return "("
-	case 42:
-		return ")"
-	case 44:
-		return "-"
-	case 45:
-		return "+"
-	case 46:
-		return "&"
-	case 47:
-		return "="
-	case 48:
-		return ";"
-	case 49:
-		return ":"
-	case 52:
-		return "'"
-	case 53:
-		return "\""
-	case 54:
-		return "%"
-	case 55:
-		return ","
-	case 56:
-		return "."
-	case 59:
-		return "/"
-	case 60:
-		return "?"
 	case 62:
 		return "♥" // heart/degree
 	case 63:
@@ -315,18 +289,12 @@ func CharToDisplay(code int) string {
 		return ansiBlack + "█" + ansiReset
 	case 71:
 		return ansiWhite + "█" + ansiReset // filled = white block
-	default:
-		if code >= 1 && code <= 26 {
-			return string(rune('A' + code - 1))
-		}
-		if code >= 27 && code <= 35 {
-			return string(rune('1' + code - 27))
-		}
-		if code == 36 {
-			return "0"
-		}
-		return "?"
 	}
+	// The same table charToCode reads, the other way round.
+	if r, ok := codeRune(code); ok {
+		return string(r)
+	}
+	return "?"
 }
 
 // DisplayBoard renders the board state as a string

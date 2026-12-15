@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/jeff/vesta/internal/config"
+	"github.com/jefflaplante/vesta/internal/config"
 	"github.com/spf13/cobra"
 )
 

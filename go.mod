@@ -1,4 +1,4 @@
-module github.com/jeff/vesta
+module github.com/jefflaplante/vesta
 
 go 1.22
 

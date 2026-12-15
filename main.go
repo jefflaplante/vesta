@@ -1,6 +1,6 @@
 package main
 
-import "github.com/jeff/vesta/cmd"
+import "github.com/jefflaplante/vesta/cmd"
 
 func main() {
 	cmd.Execute()

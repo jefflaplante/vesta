@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"time"
 
 	"gopkg.in/yaml.v3"
 )
@@ -13,7 +14,13 @@ type Config struct {
 	Device     string `yaml:"device"`
 	LocalURL   string `yaml:"local_url"`   // e.g., "192.168.1.100:7000"
 	LocalToken string `yaml:"local_token"` // Local API key
-	APIMode    string `yaml:"api_mode"`    // "cloud" (default) or "local"
+	APIMode    string `yaml:"api_mode"`    // "cloud" (default), "local" or "fake"
+	// Timezone is the IANA zone schedules and quiet hours are read in.
+	// Empty means the machine's local zone.
+	Timezone string `yaml:"timezone,omitempty"`
+	// Dir is the state directory. Empty means VESTA_DIR, else
+	// ~/.local/share/vesta.
+	Dir string `yaml:"dir,omitempty"`
 }
 
 const (
@@ -21,6 +28,9 @@ const (
 	DeviceFlagship = "flagship"
 	APIModeCloud   = "cloud"
 	APIModeLocal   = "local"
+	// APIModeFake keeps the board in a JSON file in the state directory.
+	// Nothing leaves the machine: tests and sandbox installs use it.
+	APIModeFake = "fake"
 )
 
 var configDir string
@@ -35,16 +45,58 @@ func init() {
 	configFile = filepath.Join(configDir, "config.yaml")
 }
 
+// paths returns the config file and its directory. VESTA_CONFIG names
+// another file (tests, sandbox installs).
+func paths() (file, dir string) {
+	if p := os.Getenv("VESTA_CONFIG"); p != "" {
+		return p, filepath.Dir(p)
+	}
+	return configFile, configDir
+}
+
+// StateDir returns the directory vesta keeps its state in: VESTA_DIR, the
+// config's `dir`, or ~/.local/share/vesta.
+func (c *Config) StateDir() string {
+	if d := os.Getenv("VESTA_DIR"); d != "" {
+		return d
+	}
+	if c.Dir != "" {
+		return c.Dir
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		home = os.Getenv("HOME")
+	}
+	return filepath.Join(home, ".local", "share", "vesta")
+}
+
+// Location returns the zone schedules and quiet hours are read in.
+func (c *Config) Location() (*time.Location, error) {
+	if c.Timezone == "" {
+		return time.Local, nil
+	}
+	loc, err := time.LoadLocation(c.Timezone)
+	if err != nil {
+		return nil, fmt.Errorf("config timezone %q: %w", c.Timezone, err)
+	}
+	return loc, nil
+}
+
+// IsFakeMode reports whether the board is the JSON file in the state
+// directory.
+func (c *Config) IsFakeMode() bool { return c.APIMode == APIModeFake }
+
 // Load reads config from file and environment, with proper precedence.
 // Priority: env var > config file > defaults
 func Load() (*Config, error) {
 	cfg := &Config{
-		Device:  DeviceNote,  // default
+		Device:  DeviceNote,   // default
 		APIMode: APIModeCloud, // default
 	}
 
 	// Try to load from config file
-	if data, err := os.ReadFile(configFile); err == nil {
+	file, _ := paths()
+	if data, err := os.ReadFile(file); err == nil {
 		if err := yaml.Unmarshal(data, cfg); err != nil {
 			return nil, fmt.Errorf("failed to parse config file: %w", err)
 		}
@@ -70,6 +122,10 @@ func Load() (*Config, error) {
 	if cfg.APIMode == "" {
 		cfg.APIMode = APIModeCloud
 	}
+	// A mistyped mode must not fall through to the real board.
+	if !ValidAPIMode(cfg.APIMode) {
+		return nil, fmt.Errorf("invalid API mode %q. Use 'cloud', 'local' or 'fake'", cfg.APIMode)
+	}
 
 	return cfg, nil
 }
@@ -77,6 +133,7 @@ func Load() (*Config, error) {
 // Save writes the config to the config file
 func (c *Config) Save() error {
 	// Ensure config directory exists
+	configFile, configDir := paths()
 	if err := os.MkdirAll(configDir, 0700); err != nil {
 		return fmt.Errorf("failed to create config directory: %w", err)
 	}
@@ -119,7 +176,7 @@ func ValidDevice(device string) bool {
 
 // ValidAPIMode checks if the API mode is valid
 func ValidAPIMode(mode string) bool {
-	return mode == APIModeCloud || mode == APIModeLocal
+	return mode == APIModeCloud || mode == APIModeLocal || mode == APIModeFake
 }
 
 // GetLocalToken returns the local API token, with a helpful error if not configured
