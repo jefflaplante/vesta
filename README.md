@@ -155,18 +155,11 @@ vesta send --dry-run "Testing 123"
 ```
 
 ```
-Character array:
-Row 0: [20 5 19 20 9 14 7 0 27 28 29 0 0 0 0]
-Row 1: [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
-Row 2: [0 0 0 0 0 0 0 0 0 0 0 0 0 0 0]
-
-Preview:
-┌───────────────┐
-│TESTING 123    │
-│               │
-│               │
-└───────────────┘
+It fits. 11 of 45 flaps.
+TESTING 123
 ```
+
+`vesta preview "Testing 123"` is the same thing.
 
 ### Read from stdin (scripting)
 
@@ -212,6 +205,101 @@ vesta send "I <3 Go"
 | `--device note\|flagship` | Override device type for this command |
 | `-l`, `--local` | Use local API instead of cloud |
 | `-v`, `--verbose` | Show detailed error information |
+
+## The board's memory
+
+vesta remembers what the board shows, what it goes back to, and who may
+replace it. Every command below is also a tool of the Conduit plugin, with
+the same arguments.
+
+```sh
+vesta show                                   # what is up, by whom, until when, what is next
+vesta send "DINNER AT 7" --dwell-minutes 30  # then back to what was there
+vesta hold --on --minutes 60                 # nothing replaces it for an hour
+vesta hold --on --until 07:00                # or until the clock next shows 7:00
+vesta hold --on=false
+vesta clear
+
+vesta schedule_add "GOOD MORNING" --at 07:00 --repeat daily --dwell-minutes 60
+vesta schedule_list
+vesta schedule_skip <id>                     # the next run only
+vesta schedule_remove <id>
+
+vesta saved_add "BACK SOON" --align center
+vesta show_now <id>                          # a scheduled, saved or history message, now
+vesta history
+
+vesta settings_set jules.per_hour 2          # the assistant's limits: see below
+vesta settings_set quiet 22:00-07:00
+vesta tick                                   # the clock; a timer runs it once a minute
+```
+
+Who may change the board:
+
+1. The owner (the command line, a tap in a client, or the assistant in a
+   conversation the owner is in) always can.
+2. A hold keeps the board as it is. A scheduled message due during a hold
+   waits (or is skipped, `--if-held skip`), and is shown when the hold ends
+   only if it is still current. Every hold ends by itself: after `--minutes`
+   (default 240, at most 1440) or at `--until`.
+3. A scheduled message replaces anything but a held board.
+4. The assistant's own posts (`post`, with a `--kind`) come last: the owner
+   can switch them or a kind off, limit them per hour and set quiet hours. A
+   refused post is written to the history with the reason.
+
+State is a few JSON files in `~/.local/share/vesta` (`VESTA_DIR`, or `dir`
+in the config). `timezone` in the config (an IANA name) is the zone of the
+schedule and the quiet hours; the default is the machine's.
+
+### A board that is not there
+
+`VESTABOARD_API_MODE=fake` (or `api_mode: fake`) sends to a file,
+`fake-board.json` in the state directory, instead of a board. Use it to try
+the commands, in tests, and in a Conduit sandbox.
+
+## Conduit plugin
+
+vesta is a [Conduit](https://github.com/jefflaplante/conduit) plugin
+(protocol 1): the tools above for the assistant, and five home tiles.
+
+```json
+"plugins": {
+  "entries": {
+    "vesta": {
+      "path": "/usr/local/bin/vesta",
+      "tiles": ["board", "compose", "next", "jules", "history"],
+      "page": "Board"
+    }
+  }
+}
+```
+
+```sh
+vesta conduit manifest
+echo '{"protocol":1,"args":{"text":"HELLO"},"context":{"origin":"cli"}}' | vesta conduit call preview
+vesta conduit view board
+```
+
+The call's context decides whose call it is. A tap and the command line are
+the owner. A model turn is the owner only when the gateway says a person is
+in it (`"interactive": true`); otherwise `send` is treated as `post` with
+kind alert and the owner-only tools are refused. `settings_set` works from
+a tap or the command line only, so the assistant cannot change its own
+limits. Anything the context does not say is read as the least trusted
+caller.
+
+### Wrap vectors
+
+`internal/api.LayOut` is the one place text becomes flaps. Clients that draw
+the board while the owner types port it and test the port against
+`testdata/wrap_vectors.json` (text, align, device → cells, used, lines,
+fits). After a deliberate change to the wrap:
+
+```sh
+go test ./internal/api -run TestWrapVectors -update-wrap-vectors
+```
+
+and copy the file to the clients that carry one.
 
 ## Device types
 
