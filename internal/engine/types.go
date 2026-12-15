@@ -138,7 +138,11 @@ type State struct {
 	// Board is what the board showed when vesta last sent to it or read it.
 	Board      [][]int    `json:"board,omitempty"`
 	LastSendAt *time.Time `json:"last_send_at,omitempty"`
+	// LastReadAt is when vesta last tried to read the board.
 	LastReadAt *time.Time `json:"last_read_at,omitempty"`
+	// ReadError is why the last read failed. Empty after a read that
+	// worked.
+	ReadError string `json:"read_error,omitempty"`
 }
 
 // RateCounts holds when the assistant's posts were shown, for the hourly
@@ -214,6 +218,9 @@ const (
 	EventHoldOn   = "hold_on"
 	EventHoldOff  = "hold_off"
 	EventSettings = "settings"
+	// EventReadFailed is written once when reading the board starts to
+	// fail, not for every failed read after it.
+	EventReadFailed = "read_failed"
 )
 
 // Event is one line of history.jsonl.

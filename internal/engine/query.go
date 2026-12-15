@@ -231,6 +231,8 @@ func (e *Engine) EventLine(ev Event) string {
 		return fmt.Sprintf("“%s” ended%s", text, reason)
 	case EventCleared:
 		return "Cleared" + reason
+	case EventReadFailed:
+		return "Could not read the board" + reason
 	case EventHoldOn:
 		return "Hold on" + reason
 	case EventHoldOff:

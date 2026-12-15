@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"sort"
 	"strings"
 	"time"
 
@@ -176,13 +177,6 @@ func (c *Client) Send(characters [][]int) error {
 	return nil
 }
 
-// ReadResponse represents the response from reading the board
-type ReadResponse struct {
-	CurrentMessage struct {
-		Layout json.RawMessage `json:"layout"`
-	} `json:"currentMessage"`
-}
-
 // Read retrieves the current board state
 func (c *Client) Read() ([][]int, error) {
 	req, err := http.NewRequest("GET", c.baseURL, nil)
@@ -208,35 +202,55 @@ func (c *Client) Read() ([][]int, error) {
 		return nil, fmt.Errorf("API error (status %d): %s", resp.StatusCode, string(bodyBytes))
 	}
 
-	// Local API returns the array directly, cloud API wraps it
-	if c.mode == ModeLocal {
+	layout, err := parseLayout(bodyBytes)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse layout: %w", err)
+	}
+	return layout, nil
+}
+
+// parseLayout reads the rows of codes out of a read's answer. The boards
+// and the cloud do not agree on its shape: the bare rows, the rows under
+// "message" or "layout", or under "currentMessage", and in any of those
+// places the rows may be a string holding JSON.
+func parseLayout(body []byte) ([][]int, error) {
+	body = bytes.TrimSpace(body)
+	if len(body) == 0 {
+		return nil, fmt.Errorf("the answer is empty")
+	}
+	switch body[0] {
+	case '[':
 		var layout [][]int
-		if err := json.Unmarshal(bodyBytes, &layout); err != nil {
-			return nil, fmt.Errorf("failed to parse layout: %w", err)
+		if err := json.Unmarshal(body, &layout); err != nil {
+			return nil, err
 		}
 		return layout, nil
-	}
-
-	// Cloud API response parsing
-	var readResp ReadResponse
-	if err := json.Unmarshal(bodyBytes, &readResp); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	// Try to parse layout as [][]int first
-	var layout [][]int
-	if err := json.Unmarshal(readResp.CurrentMessage.Layout, &layout); err != nil {
-		// Layout might be a string-encoded array, try parsing it
-		var layoutStr string
-		if err := json.Unmarshal(readResp.CurrentMessage.Layout, &layoutStr); err != nil {
-			return nil, fmt.Errorf("failed to parse layout: %w", err)
+	case '"':
+		var inner string
+		if err := json.Unmarshal(body, &inner); err != nil {
+			return nil, err
 		}
-		if err := json.Unmarshal([]byte(layoutStr), &layout); err != nil {
-			return nil, fmt.Errorf("failed to parse layout string: %w", err)
+		return parseLayout([]byte(inner))
+	case '{':
+		var obj map[string]json.RawMessage
+		if err := json.Unmarshal(body, &obj); err != nil {
+			return nil, err
 		}
+		for _, key := range []string{"message", "layout", "currentMessage"} {
+			if raw, ok := obj[key]; ok {
+				if layout, err := parseLayout(raw); err == nil {
+					return layout, nil
+				}
+			}
+		}
+		keys := make([]string, 0, len(obj))
+		for k := range obj {
+			keys = append(keys, k)
+		}
+		sort.Strings(keys)
+		return nil, fmt.Errorf("no rows of codes in an answer with the keys %v", keys)
 	}
-
-	return layout, nil
+	return nil, fmt.Errorf("the answer is not JSON rows of codes")
 }
 
 // ANSI color codes for terminal display

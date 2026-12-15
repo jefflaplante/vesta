@@ -755,8 +755,43 @@ func TestBoardFailures(t *testing.T) {
 	// A failed read warns and changes nothing.
 	fb.readErr = errors.New("network error: timeout")
 	r.advance(10 * time.Minute)
-	if _, err := r.e.Tick(timer); err == nil || !strings.Contains(err.Error(), "could not read the board") {
-		t.Fatalf("want a read error, got %v", err)
+	before := r.shown()
+	res, err := r.e.Tick(timer)
+	if err != nil || !strings.Contains(res.Content, "Could not read the board (network error: timeout)") {
+		t.Fatalf("a failed read: %v, %v", res, err)
+	}
+	failures := func() int {
+		n := 0
+		events, err := r.e.readHistory(2000)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, ev := range events {
+			if ev.Event == EventReadFailed {
+				n++
+			}
+		}
+		return n
+	}
+	if r.shown() != before || r.state().ReadError == "" || failures() != 1 {
+		t.Fatalf("after a failed read: board %q, error %q, %d lines", r.shown(), r.state().ReadError, failures())
+	}
+	// Not tried again until the next read is due, and written once.
+	r.advance(time.Minute)
+	if res := r.must(r.e.Tick(timer)); res.Content != "Nothing to do." {
+		t.Errorf("a tick between reads: %q", res.Content)
+	}
+	r.advance(10 * time.Minute)
+	r.must(r.e.Tick(timer))
+	if failures() != 1 {
+		t.Errorf("%d history lines for one outage", failures())
+	}
+	// A read that works again clears it.
+	fb.readErr = nil
+	r.advance(10 * time.Minute)
+	r.must(r.e.Tick(timer))
+	if r.state().ReadError != "" {
+		t.Errorf("read error kept: %q", r.state().ReadError)
 	}
 }
 

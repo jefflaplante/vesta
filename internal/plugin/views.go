@@ -509,10 +509,11 @@ var eventIcons = map[string]string{
 	engine.EventShown: "check", engine.EventRefused: "mute", engine.EventHeldBack: "clock", engine.EventDropped: "trash",
 	engine.EventSkipped: "mute", engine.EventReverted: "undo", engine.EventCleared: "trash",
 	engine.EventHoldOn: "pin", engine.EventHoldOff: "pin", engine.EventSettings: "flag",
+	engine.EventReadFailed: "flag",
 }
 
 var eventTones = map[string]string{
-	engine.EventRefused: "warn", engine.EventDropped: "muted", engine.EventSkipped: "muted", engine.EventHeldBack: "info",
+	engine.EventRefused: "warn", engine.EventReadFailed: "warn", engine.EventDropped: "muted", engine.EventSkipped: "muted", engine.EventHeldBack: "info",
 }
 
 // history is the newest lines of the board's history. A line with a message

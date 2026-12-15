@@ -15,8 +15,11 @@ import (
 // fires the scheduled runs that are due. It makes at most one send, and a
 // second tick at the same moment changes nothing.
 //
-// A failed read or send is returned as an error after everything else has
-// been saved; the next tick tries again.
+// A failed send is returned as an error after everything else has been
+// saved; the next tick tries again. A failed read is not an error: the
+// board is taken to show what vesta last sent, the first failure is
+// written to the history, and the read is tried again when the next one
+// is due.
 func (e *Engine) Tick(c Caller) (*Result, error) {
 	var notes []string
 	var readErr error
@@ -29,8 +32,19 @@ func (e *Engine) Tick(c Caller) (*Result, error) {
 		if n := t.st.Settings.ReadEveryMinutes; n > 0 && !owed &&
 			(t.st.LastReadAt == nil || t.now.Sub(*t.st.LastReadAt) >= time.Duration(n)*time.Minute) {
 			shown := t.changed[ViewBoard]
-			if readErr = t.readBack(); readErr == nil && t.changed[ViewBoard] && !shown {
+			readErr = t.readBack()
+			switch {
+			case readErr != nil:
+				if t.st.ReadError == "" {
+					t.event(EventReadFailed, nil, readErr.Error())
+				}
+				t.st.ReadError = readErr.Error()
+				notes = append(notes, "could not read the board ("+readErr.Error()+")")
+			case t.changed[ViewBoard] && !shown:
 				notes = append(notes, "the board was changed elsewhere")
+			}
+			if readErr == nil {
+				t.st.ReadError = ""
 			}
 		}
 
@@ -62,9 +76,6 @@ func (e *Engine) Tick(c Caller) (*Result, error) {
 			res.Content += "."
 		}
 	}
-	if err == nil && readErr != nil {
-		err = fmt.Errorf("could not read the board: %w", readErr)
-	}
 	return res, err
 }
 
@@ -72,12 +83,14 @@ func (e *Engine) Tick(c Caller) (*Result, error) {
 // read were put there by something else: they become the current post and
 // what later posts return to.
 func (t *tx) readBack() error {
+	// A read that fails is tried again when the next one is due, not on
+	// every tick.
+	at := t.now.UTC()
+	t.st.LastReadAt = &at
 	cells, err := t.e.Board.Read()
 	if err != nil {
 		return err
 	}
-	at := t.now.UTC()
-	t.st.LastReadAt = &at
 	if !api.ValidCells(cells, t.e.Device) {
 		return fmt.Errorf("the board answered with a layout that is not a %s", t.e.Device)
 	}
