@@ -190,59 +190,87 @@ func (v *viewer) clear() map[string]any {
 
 // ─── compose ────────────────────────────────────────────────────────────────
 
-// compose is the draft and the saved messages. The line under the list
-// replaces the draft; nothing reaches the board until Send.
+// compose is a board to write on and the saved messages. The owner types
+// under the board and the client wraps the text as they type; this binary
+// lays it out again when a button gives it the text, and refuses what does
+// not fit. The draft here is what the assistant or an Edit loaded: the
+// client takes it when rev changes.
 func (v *viewer) compose() map[string]any {
 	d := v.s.State.Draft
 	align := d.Align
 	if align == "" {
 		align = api.AlignLeft
 	}
-	var kids []any
-	if strings.TrimSpace(d.Text) != "" {
-		l := api.LayOut(d.Text, v.e.Device, align)
-		count := fmt.Sprintf("%d of %d", l.Used, l.Capacity)
-		if !l.Fits {
-			count = fmt.Sprintf("Too long: %d lines, the board has %d", l.Lines, len(l.Cells))
-		}
-		msg := map[string]any{"text": d.Text, "align": align}
-		kids = append(kids, text(v.rows(l.Cells), "mono"), text(count, "caption"))
-		buttons := []any{}
-		if l.Fits {
-			buttons = append(buttons, button("send", "Send", "send", msg))
-			if v.isScheduled(d.EditingID) {
-				buttons = append(buttons, button("save_item", "Save to schedule", "schedule_edit",
-					map[string]any{"id": d.EditingID, "text": d.Text, "align": align}))
-			} else {
-				buttons = append(buttons, button("save", "Save", "saved_add", msg))
-			}
-		}
-		other, otherLabel := api.AlignCenter, "Center"
-		if align == api.AlignCenter {
-			other, otherLabel = api.AlignLeft, "Left"
-		}
-		buttons = append(buttons,
-			button("align", otherLabel, "draft_set", map[string]any{"text": d.Text, "align": other, "editing_id": d.EditingID}),
-			button("discard", "Discard", "draft_set", map[string]any{"text": ""}))
-		kids = append(kids, row(buttons...))
+	l := api.LayOut(d.Text, v.e.Device, align)
+	msg := map[string]any{"text": "{{input.text}}", "align": "{{input.align}}"}
+	action := func(id, label, tool string, args map[string]any) map[string]any {
+		return map[string]any{"id": id, "label": label, "plugin": map[string]any{"tool": tool, "args": args}}
+	}
+	send := action("send", "Send", "send", msg)
+	send["style"] = "primary"
+	actions := []any{send}
+	caption := ""
+	if v.isScheduled(d.EditingID) {
+		caption = "Editing a scheduled message"
+		actions = append(actions, action("save_item", "Save to schedule", "schedule_edit",
+			map[string]any{"id": d.EditingID, "text": "{{input.text}}", "align": "{{input.align}}"}))
+	} else {
+		actions = append(actions, action("save", "Save", "saved_add", msg))
+		later := action("later", "Schedule", "schedule_add", map[string]any{
+			"text": "{{input.text}}", "align": "{{input.align}}", "at": "{{form.at}}", "repeat": "{{form.repeat}}"})
+		later["form"] = scheduleForm("Schedule this message", false)
+		actions = append(actions, later)
+	}
+	actions = append(actions, action("discard", "Discard", "draft_set", map[string]any{"text": ""}))
+
+	cols := 0
+	if len(l.Cells) > 0 {
+		cols = len(l.Cells[0])
+	}
+	board := map[string]any{
+		"type": "flapboard", "id": "draft", "rows": len(l.Cells), "cols": cols, "cells": l.Cells, "device": v.e.Device,
+		"compose": map[string]any{
+			"placeholder": fmt.Sprintf("Write a message: %d lines of %d", len(l.Cells), cols),
+			// The field holds real line breaks; the tools take the two
+			// characters \n.
+			"text": strings.ReplaceAll(d.Text, `\n`, "\n"), "align": align, "rev": d.Rev, "actions": actions,
+		},
+	}
+	if caption != "" {
+		board["caption"] = caption
 	}
 
 	items := []any{}
 	for _, m := range v.s.Saved {
 		items = append(items, map[string]any{"id": "s" + m.ID, "ref": m.ID, "title": clip(v.line(m.Text, m.Align), 80),
-			"icon": "star", "tap": "show", "menu": []string{"show", "edit", "remove"}})
+			"title_style": "mono", "icon": "star", "tap": "show", "menu": []string{"show", "edit", "remove"}})
 	}
 	remove := rowAction("remove", "Remove", "trash", "crit", "saved_remove", nil)
 	remove["effect"] = "remove"
-	kids = append(kids, map[string]any{
+	return stack(board, map[string]any{
 		"type": "list", "id": "saved", "empty": "No saved messages", "items": items,
 		"actions":  []any{actShow(), actEdit(), remove},
 		"leading":  []string{"show"},
 		"trailing": []string{"remove", "edit"},
-		"compose": map[string]any{"placeholder": "Write a message: 3 lines of 15",
-			"plugin": map[string]any{"tool": "draft_set", "args": map[string]any{"text": "{{input.text}}"}}},
 	})
-	return stack(kids...)
+}
+
+// scheduleForm asks when a message runs, and for the message too when the
+// button is not under a field that holds one.
+func scheduleForm(title string, withText bool) map[string]any {
+	fields := []any{}
+	if withText {
+		fields = append(fields, map[string]any{"name": "text", "label": "Message", "kind": "text", "placeholder": "3 lines of 15"})
+	}
+	fields = append(fields,
+		map[string]any{"name": "at", "label": "Time", "kind": "time", "default": "07:00"},
+		map[string]any{"name": "repeat", "label": "Repeat", "kind": "choice", "default": engine.RepeatOnce, "options": []any{
+			map[string]any{"value": engine.RepeatOnce, "label": "Once"},
+			map[string]any{"value": engine.RepeatDaily, "label": "Every day"},
+			map[string]any{"value": engine.RepeatWeekdays, "label": "Weekdays"},
+			map[string]any{"value": engine.RepeatWeekends, "label": "Weekends"},
+		}})
+	return map[string]any{"title": title, "fields": fields}
 }
 
 func (v *viewer) isScheduled(id string) bool {
@@ -301,15 +329,16 @@ func (v *viewer) next() map[string]any {
 	nextRun := map[string]time.Time{}
 	add := func(it engine.Item, meta, badge string) {
 		item := map[string]any{"id": "i" + it.ID, "ref": it.ID, "title": clip(v.line(it.Text, it.Align), 80),
-			"subtitle": repeatName(it) + " at " + clock(it.At) + ", " + dwellName(it.DwellMinutes),
-			"icon":     "clock", "tap": "show"}
+			"title_style": "mono",
+			"subtitle":    repeatName(it) + " at " + clock(it.At) + ", " + dwellName(it.DwellMinutes),
+			"icon":        "clock", "tap": "show"}
 		if meta != "" {
 			item["meta"] = meta
 		}
 		if badge != "" {
 			item["badge"] = badge
 		}
-		menu := []string{"show", "edit"}
+		menu := []string{"show", "edit", "retime"}
 		switch {
 		case !it.Enabled:
 			menu = append(menu, "enable")
@@ -341,10 +370,16 @@ func (v *viewer) next() map[string]any {
 	}
 	remove := rowAction("remove", "Remove", "trash", "crit", "schedule_remove", nil)
 	remove["effect"], remove["confirm"] = "remove", "Remove this scheduled message?"
+	retime := rowAction("retime", "Change time", "clock", "info", "schedule_edit", map[string]any{"at": "{{form.at}}"})
+	retime["form"] = map[string]any{"title": "Change the time", "fields": []any{
+		map[string]any{"name": "at", "label": "Time", "kind": "time", "default": "07:00"}}}
+	addNew := button("add", "Add a scheduled message", "schedule_add",
+		map[string]any{"text": "{{form.text}}", "at": "{{form.at}}", "repeat": "{{form.repeat}}"})
+	addNew["form"] = scheduleForm("Schedule a message", true)
 	kids = append(kids, map[string]any{
 		"type": "list", "id": "schedule", "empty": "Nothing scheduled", "items": items,
 		"actions": []any{
-			actShow(), actEdit(),
+			actShow(), actEdit(), retime,
 			rowAction("skip", "Skip next", "mute", "warn", "schedule_skip", nil),
 			rowAction("unskip", "Do not skip", "undo", "neutral", "schedule_skip", map[string]any{"skip": false}),
 			rowAction("disable", "Turn off", "mute", "muted", "schedule_edit", map[string]any{"enabled": false}),
@@ -353,7 +388,7 @@ func (v *viewer) next() map[string]any {
 		},
 		"leading":  []string{"show"},
 		"trailing": []string{"remove", "skip"},
-	})
+	}, addNew)
 	return stack(kids...)
 }
 
@@ -409,6 +444,21 @@ func (v *viewer) jules() map[string]any {
 	}
 	rules = append(rules, "Never over a held message.")
 	kids = append(kids, text(strings.Join(rules, " "), "caption"))
+
+	from, to := s.Quiet.From, s.Quiet.To
+	quietOn := from != "" && to != "" && from != to
+	if !quietOn {
+		from, to = "22:00", "07:00"
+	}
+	quiet := button("quiet", "Set quiet hours", "settings_set", map[string]any{"key": "quiet", "value": "{{form.from}}-{{form.to}}"})
+	quiet["form"] = map[string]any{"title": "Quiet hours", "fields": []any{
+		map[string]any{"name": "from", "label": "From", "kind": "time", "default": from},
+		map[string]any{"name": "to", "label": "To", "kind": "time", "default": to}}}
+	controls := []any{quiet}
+	if quietOn {
+		controls = append(controls, button("quiet_off", "No quiet hours", "settings_set", set("quiet", "off")))
+	}
+	kids = append(kids, row(controls...))
 	return stack(kids...)
 }
 
@@ -439,6 +489,7 @@ func (v *viewer) history() map[string]any {
 		}
 		if ev.Post != nil {
 			item["title"] = clip(v.line(ev.Post.Text, ev.Post.Align), 80)
+			item["title_style"] = "mono"
 			item["subtitle"] = clip(v.what(ev), 160)
 			item["menu"] = []string{"show", "edit"}
 		} else {

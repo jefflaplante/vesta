@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 	"testing"
 	"time"
@@ -56,7 +57,8 @@ func texts(root map[string]any) string {
 				}
 				cells = append(cells, codes)
 			}
-			out = append(out, strings.Join(api.CellsPlain(cells, n["device"].(string)), "\n"), n["caption"].(string))
+			caption, _ := n["caption"].(string)
+			out = append(out, strings.Join(api.CellsPlain(cells, n["device"].(string)), "\n"), caption)
 		}
 	})
 	return strings.Join(out, "\n")
@@ -103,8 +105,44 @@ func (r *rig) press(root map[string]any, id string) *CallResult {
 	return r.ok(tap, call["tool"].(string), string(args))
 }
 
+// fill is a call's arguments with the templates filled in as Conduit
+// fills them: in one pass, each value as JSON string content.
+func fill(call map[string]any, values map[string]string) string {
+	args, _ := json.Marshal(call["args"])
+	var pairs []string
+	for k, v := range values {
+		quoted, _ := json.Marshal(v)
+		pairs = append(pairs, "{{"+k+"}}", string(quoted[1:len(quoted)-1]))
+	}
+	return strings.NewReplacer(pairs...).Replace(string(args))
+}
+
+// withForm adds a form's values to the templates, as form.<name>.
+func withForm(values, form map[string]string) map[string]string {
+	for k, v := range form {
+		values["form."+k] = v
+	}
+	return values
+}
+
+// pressForm runs a button that asks for a form first.
+func (r *rig) pressForm(root map[string]any, id string, form map[string]string) *CallResult {
+	r.t.Helper()
+	b := buttons(root)[id]
+	if b == nil || b["form"] == nil {
+		r.t.Fatalf("no button %q with a form", id)
+	}
+	call := b["plugin"].(map[string]any)
+	return r.ok(tap, call["tool"].(string), fill(call, withForm(map[string]string{}, form)))
+}
+
 // rowAction runs a list action on a row: {{item.ref}} filled in.
 func (r *rig) rowAction(l map[string]any, action, ref string) *CallResult {
+	r.t.Helper()
+	return r.rowForm(l, action, ref, nil)
+}
+
+func (r *rig) rowForm(l map[string]any, action, ref string, form map[string]string) *CallResult {
 	r.t.Helper()
 	for _, a := range l["actions"].([]any) {
 		a := a.(map[string]any)
@@ -112,11 +150,54 @@ func (r *rig) rowAction(l map[string]any, action, ref string) *CallResult {
 			continue
 		}
 		call := a["plugin"].(map[string]any)
-		args, _ := json.Marshal(call["args"])
-		return r.ok(tap, call["tool"].(string), strings.ReplaceAll(string(args), "{{item.ref}}", ref))
+		return r.ok(tap, call["tool"].(string), fill(call, withForm(map[string]string{"item.ref": ref}, form)))
 	}
 	r.t.Fatalf("no action %q", action)
 	return nil
+}
+
+// draftBoard is the board of the compose view, and composeActions the
+// buttons under its field by id.
+func draftBoard(root map[string]any) map[string]any {
+	var found map[string]any
+	walk(root, func(n map[string]any) {
+		if n["type"] == "flapboard" && n["compose"] != nil {
+			found = n
+		}
+	})
+	return found
+}
+
+func composeActions(root map[string]any) map[string]map[string]any {
+	out := map[string]map[string]any{}
+	c, _ := draftBoard(root)["compose"].(map[string]any)
+	acts, _ := c["actions"].([]any)
+	for _, a := range acts {
+		a := a.(map[string]any)
+		out[a["id"].(string)] = a
+	}
+	return out
+}
+
+// boardCall is the call a button under the field makes with what was
+// typed, as Conduit makes it: the lines joined with the two characters \n.
+func boardCall(root map[string]any, id, typed, align string, form map[string]string) (string, string) {
+	a := composeActions(root)[id]
+	if a == nil {
+		return "", ""
+	}
+	call := a["plugin"].(map[string]any)
+	values := withForm(map[string]string{"input.text": strings.ReplaceAll(typed, "\n", `\n`), "input.align": align}, form)
+	return call["tool"].(string), fill(call, values)
+}
+
+func (r *rig) boardAction(root map[string]any, id, typed, align string, form map[string]string) *CallResult {
+	r.t.Helper()
+	tool, args := boardCall(root, id, typed, align, form)
+	if tool == "" {
+		r.t.Fatalf("no compose action %q", id)
+	}
+	return r.ok(tap, tool, args)
 }
 
 func refOf(l map[string]any, title string) string {
@@ -137,6 +218,60 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 	ref := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:@=\-]{0,199}$`)
 	tones := "neutral accent ok warn crit info muted"
 	icons := "archive trash clock bell flag envelope envelope-open reply pin check star folder mute eye more undo"
+	formRe := regexp.MustCompile(`^\{\{form\.([a-z0-9_]+)\}\}$`)
+	hm := regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+	// form checks an action's form and returns its field names.
+	form := func(where string, raw any) map[string]bool {
+		names := map[string]bool{}
+		f, _ := raw.(map[string]any)
+		if f == nil {
+			return names
+		}
+		fields, _ := f["fields"].([]any)
+		if len(fields) == 0 || len(fields) > 6 {
+			t.Errorf("%s %s: a form of %d fields", name, where, len(fields))
+		}
+		for _, x := range fields {
+			x := x.(map[string]any)
+			fname, _ := x["name"].(string)
+			label, _ := x["label"].(string)
+			def, hasDef := x["default"].(string)
+			if !regexp.MustCompile(`^[a-z][a-z0-9_]*$`).MatchString(fname) || names[fname] || label == "" {
+				t.Errorf("%s %s: field %v", name, where, x)
+			}
+			names[fname] = true
+			opts, _ := x["options"].([]any)
+			switch x["kind"] {
+			case "time":
+				if hasDef && !hm.MatchString(def) {
+					t.Errorf("%s %s: field %s defaults to %q", name, where, fname, def)
+				}
+			case "choice":
+				found := !hasDef
+				for _, o := range opts {
+					o := o.(map[string]any)
+					if o["value"] == "" || o["label"] == "" {
+						t.Errorf("%s %s: option %v", name, where, o)
+					}
+					found = found || o["value"] == def
+				}
+				if len(opts) == 0 || len(opts) > 8 || !found {
+					t.Errorf("%s %s: field %s has %d options, default %q", name, where, fname, len(opts), def)
+				}
+			case "text":
+			default:
+				t.Errorf("%s %s: field %s has kind %v", name, where, fname, x["kind"])
+			}
+			if x["kind"] != "choice" && opts != nil {
+				t.Errorf("%s %s: field %s has options", name, where, fname)
+			}
+		}
+		return names
+	}
+	// plugin checks a call. allowed are the templates its place takes,
+	// beside those of its form, every field of which must be used.
+	var allowed string
+	var fields map[string]bool
 	plugin := func(where string, raw any) {
 		call, _ := raw.(map[string]any)
 		tool, _ := call["tool"].(string)
@@ -147,11 +282,18 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 		for k, v := range args {
 			if s, ok := v.(string); ok {
 				for _, m := range regexp.MustCompile(`\{\{[^}]*\}\}`).FindAllString(s, -1) {
-					if m != "{{item.ref}}" && m != "{{item.id}}" && m != "{{input.text}}" && m != "{{op_id}}" {
+					if f := formRe.FindStringSubmatch(m); f != nil && fields[f[1]] {
+						delete(fields, f[1])
+						continue
+					}
+					if !strings.Contains(allowed, m) {
 						t.Errorf("%s %s: argument %s uses %s", name, where, k, m)
 					}
 				}
 			}
+		}
+		for f := range fields {
+			t.Errorf("%s %s: the form's field %s is not used", name, where, f)
 		}
 	}
 	walk(root, func(n map[string]any) {
@@ -181,11 +323,47 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 			if d := n["device"]; d != "note" && d != "flagship" {
 				t.Errorf("%s: device %v", name, d)
 			}
+			if c, ok := n["compose"].(map[string]any); ok {
+				if bid, _ := n["id"].(string); !id.MatchString(bid) {
+					t.Errorf("%s: a board with compose needs an id", name)
+				}
+				if p, _ := c["placeholder"].(string); p == "" || len([]rune(p)) > 80 {
+					t.Errorf("%s: compose placeholder %q", name, p)
+				}
+				if a := c["align"]; a != "left" && a != "center" {
+					t.Errorf("%s: compose align %v", name, a)
+				}
+				if rev, ok := c["rev"].(float64); !ok || rev < 0 || rev != float64(int(rev)) {
+					t.Errorf("%s: compose rev %v", name, c["rev"])
+				}
+				if txt, _ := c["text"].(string); len([]rune(txt)) > 500 {
+					t.Errorf("%s: compose text of %d characters", name, len([]rune(txt)))
+				}
+				acts, _ := c["actions"].([]any)
+				if len(acts) < 1 || len(acts) > 4 {
+					t.Errorf("%s: %d compose actions", name, len(acts))
+				}
+				seen := map[string]bool{}
+				for _, a := range acts {
+					a := a.(map[string]any)
+					aid, _ := a["id"].(string)
+					if !id.MatchString(aid) || seen[aid] || a["label"] == nil || a["label"] == "" {
+						t.Errorf("%s: compose action %v", name, a)
+					}
+					seen[aid] = true
+					if st, ok := a["style"]; ok && st != "primary" && st != "plain" {
+						t.Errorf("%s: compose action %s has style %v", name, aid, st)
+					}
+					allowed, fields = "{{input.text}} {{input.align}} {{op_id}}", form("compose action "+aid, a["form"])
+					plugin("compose action "+aid, a["plugin"])
+				}
+			}
 		case "action":
 			aid, _ := n["action_id"].(string)
 			if !id.MatchString(aid) || n["label"] == "" || n["label"] == nil {
 				t.Errorf("%s: action %v", name, n)
 			}
+			allowed, fields = "", form("button "+aid, n["form"])
 			plugin("button "+aid, n["plugin"])
 		case "list":
 			if lid, _ := n["id"].(string); !id.MatchString(lid) {
@@ -202,6 +380,7 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 				if !strings.Contains(tones, a["tone"].(string)) || !strings.Contains(icons, a["icon"].(string)) {
 					t.Errorf("%s: action %s has tone %v icon %v", name, aid, a["tone"], a["icon"])
 				}
+				allowed, fields = "{{item.ref}} {{item.id}} {{op_id}} {{input.text}}", form("action "+aid, a["form"])
 				plugin("action "+aid, a["plugin"])
 			}
 			names := func(where string, raw any, max int) {
@@ -231,6 +410,9 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 				if title, _ := it["title"].(string); title == "" {
 					t.Errorf("%s: item %s has no title", name, iid)
 				}
+				if ts, ok := it["title_style"]; ok && ts != "mono" {
+					t.Errorf("%s: item %s has title_style %v", name, iid, ts)
+				}
 				if icon, ok := it["icon"].(string); ok && !strings.Contains(icons, icon) {
 					t.Errorf("%s: item %s has icon %q", name, iid, icon)
 				}
@@ -240,11 +422,8 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 					t.Errorf("%s: item %s taps %q", name, iid, tap)
 				}
 			}
-			if c, ok := n["compose"].(map[string]any); ok {
-				if p, _ := c["placeholder"].(string); p == "" || len([]rune(p)) > 80 {
-					t.Errorf("%s: compose placeholder %q", name, p)
-				}
-				plugin("compose", c["plugin"])
+			if _, ok := n["compose"]; ok {
+				t.Errorf("%s: a list with a compose line; the board has the field", name)
 			}
 		}
 	})
@@ -333,48 +512,70 @@ func TestComposeView(t *testing.T) {
 	r.ok(tap, "saved_add", `{"text":"back soon","align":"center"}`)
 	r.ok(tap, "saved_add", `{"text":"gone fishing"}`)
 
-	// The line under the list becomes the draft; nothing is sent.
+	// An empty board to write on: nothing is held here while the owner types.
 	compose := r.scene("compose")
-	line := list(compose)["compose"].(map[string]any)["plugin"].(map[string]any)
-	args, _ := json.Marshal(line["args"])
-	r.ok(tap, line["tool"].(string), strings.ReplaceAll(string(args), "{{input.text}}", `taco <3 night`))
-	if r.board.Sends() != 0 {
-		t.Fatal("typing a draft sent it")
+	board := draftBoard(compose)
+	field := board["compose"].(map[string]any)
+	if board["id"] != "draft" || board["rows"] != float64(3) || board["cols"] != float64(15) ||
+		field["text"] != "" || field["align"] != "left" || field["placeholder"] != "Write a message: 3 lines of 15" {
+		t.Fatalf("empty compose: %v", board)
 	}
-	compose = r.scene("compose")
-	if got := texts(compose); !strings.Contains(got, "TACO ♥ NIGHT  ") || !strings.Contains(got, "12 of 45") {
-		t.Errorf("draft:\n%s", got)
+	if got := fmt.Sprint(keys(composeActions(compose))); got != "[discard later save send]" || composeActions(compose)["send"]["style"] != "primary" {
+		t.Fatalf("actions: %s", got)
 	}
-	r.press(compose, "align")
-	compose = r.scene("compose")
-	if got := texts(compose); !strings.Contains(got, " TACO ♥ NIGHT  \n") || buttons(compose)["align"]["label"] != "Left" {
-		t.Errorf("centered:\n%s", got)
-	}
-	r.press(compose, "save")
-	r.press(compose, "send")
-	if r.shows() != "/ TACO ♥ NIGHT" && !strings.Contains(r.shows(), "TACO ♥ NIGHT") {
-		t.Errorf("board %q", r.shows())
+	if strings.TrimSpace(texts(compose)) != "" {
+		t.Errorf("an empty draft shows:\n%s", texts(compose))
 	}
 
-	// A draft that does not fit cannot be sent or saved.
-	r.ok(live, "draft_set", `{"text":"this is far too long a message to ever fit on the small board"}`)
-	compose = r.scene("compose")
-	if b := buttons(compose); b["send"] != nil || b["save"] != nil || b["discard"] == nil {
-		t.Errorf("too long: buttons %v", b)
+	// Save and Send give the typed text to the tools, two lines as \n.
+	r.boardAction(compose, "save", "taco <3 night", "left", nil)
+	if r.board.Sends() != 0 {
+		t.Fatal("saving a message sent it")
 	}
-	if got := texts(compose); !strings.Contains(got, "Too long") {
-		t.Errorf("too long:\n%s", got)
+	r.boardAction(compose, "send", "taco <3\nnight", "center", nil)
+	if r.shows() != "TACO ♥ / NIGHT" {
+		t.Errorf("board %q", r.shows())
 	}
-	r.press(compose, "discard")
+	// A send from a tap empties the draft and says so with a new rev.
+	if after := draftBoard(r.scene("compose"))["compose"].(map[string]any); after["rev"] == field["rev"] || after["text"] != "" {
+		t.Errorf("after send: rev %v -> %v, text %q", field["rev"], after["rev"], after["text"])
+	}
+
+	// The binary is the judge of what fits: the refusal is the reason shown.
+	tool, args := boardCall(compose, "send", "this is far too long a message to ever fit on the small board", "left", nil)
+	if res := r.call(tap, tool, args); res.OK || !strings.Contains(res.Error, "too long") {
+		t.Errorf("too long: %+v", res)
+	}
+
+	// Schedule asks for a time and a repeat.
+	r.boardAction(compose, "later", "trash day", "left", map[string]string{"at": "06:30", "repeat": "weekdays"})
+	if l := list(r.scene("next")); len(titles(l)) != 1 || titles(l)[0] != "TRASH DAY" ||
+		l["items"].([]any)[0].(map[string]any)["subtitle"] != "Weekdays at 6:30 AM, until replaced" {
+		t.Errorf("scheduled: %v", l["items"])
+	}
+
+	// A draft the assistant set is in the field, with real line breaks.
+	r.ok(live, "draft_set", `{"text":"rain at 4\\nbring a coat","align":"center"}`)
 	compose = r.scene("compose")
-	if len(buttons(compose)) != 0 {
-		t.Errorf("discarded: %v", buttons(compose))
+	field = draftBoard(compose)["compose"].(map[string]any)
+	if field["text"] != "rain at 4\nbring a coat" || field["align"] != "center" {
+		t.Errorf("draft field: %v", field)
+	}
+	if got := texts(compose); !strings.Contains(got, "   RAIN AT 4   \n BRING A COAT  ") {
+		t.Errorf("draft board:\n%s", got)
+	}
+	r.boardAction(compose, "discard", "", "left", nil)
+	if after := draftBoard(r.scene("compose"))["compose"].(map[string]any); after["text"] != "" || after["rev"] == field["rev"] {
+		t.Errorf("discarded: %v", after)
 	}
 
 	// Saved rows: show, edit into the draft, remove.
 	l := list(compose)
 	if got := strings.Join(titles(l), "|"); got != "BACK SOON|GONE FISHING|TACO ♥ NIGHT" {
 		t.Errorf("saved: %s", got)
+	}
+	if l["items"].([]any)[0].(map[string]any)["title_style"] != "mono" {
+		t.Error("saved rows are not board text")
 	}
 	r.rowAction(l, "show", refOf(l, "GONE FISHING"))
 	if r.shows() != "GONE FISHING" {
@@ -389,6 +590,15 @@ func TestComposeView(t *testing.T) {
 		t.Errorf("after remove: %s", got)
 	}
 	r.checkAll()
+}
+
+func keys(m map[string]map[string]any) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
 
 func TestNextView(t *testing.T) {
@@ -447,14 +657,25 @@ func TestNextView(t *testing.T) {
 	// Edit loads Compose; saving there changes the item, not the board.
 	r.rowAction(l, "edit", refOf(l, "LUNCH"))
 	compose := r.scene("compose")
-	if b := buttons(compose); b["save_item"] == nil || b["save"] != nil {
-		t.Fatalf("editing a scheduled message: %v", b)
+	if b := composeActions(compose); b["save_item"] == nil || b["save"] != nil || b["later"] != nil ||
+		draftBoard(compose)["caption"] != "Editing a scheduled message" || draftBoard(compose)["compose"].(map[string]any)["text"] != "lunch" {
+		t.Fatalf("editing a scheduled message: %v", draftBoard(compose))
 	}
-	r.ok(tap, "draft_set", `{"text":"lunch <3","editing_id":"`+refOf(l, "LUNCH")+`"}`)
-	r.press(r.scene("compose"), "save_item")
+	r.boardAction(compose, "save_item", "lunch <3", "left", nil)
 	if row("LUNCH ♥") == nil || r.shows() != "GOOD MORNING" {
 		t.Errorf("after save: %v, board %q", titles(list(r.scene("next"))), r.shows())
 	}
+
+	// Change time and Add ask with a form.
+	r.rowForm(l, "retime", lights, map[string]string{"at": "21:45"})
+	if it := row("LIGHTS OUT"); it["subtitle"] != "Weekdays at 9:45 PM, until replaced" {
+		t.Errorf("retimed: %v", it)
+	}
+	r.pressForm(r.scene("next"), "add", map[string]string{"text": "tea time", "at": "16:00", "repeat": "weekends"})
+	if it := row("TEA TIME"); it == nil || it["subtitle"] != "Weekends at 4 PM, until replaced" || it["title_style"] != "mono" {
+		t.Errorf("added: %v", it)
+	}
+	r.rowAction(l, "remove", refOf(list(r.scene("next")), "TEA TIME"))
 
 	r.rowAction(l, "remove", lights)
 	if row("LIGHTS OUT") != nil {
@@ -508,8 +729,21 @@ func TestJulesView(t *testing.T) {
 	// Off hides the detail and refuses every post.
 	r.press(jules, "enabled")
 	jules = r.scene("jules")
-	if b := buttons(jules); len(b) != 1 || b["enabled"]["on"] != false {
+	if b := buttons(jules); len(b) != 3 || b["enabled"]["on"] != false || b["quiet"] == nil || b["quiet_off"] == nil {
 		t.Errorf("off: %v", b)
+	}
+	// Quiet hours are set with a form that starts from the hours as they are.
+	q := buttons(jules)["quiet"]["form"].(map[string]any)["fields"].([]any)
+	if q[0].(map[string]any)["default"] != "22:00" || q[1].(map[string]any)["default"] != "07:00" {
+		t.Errorf("quiet form: %v", q)
+	}
+	r.pressForm(jules, "quiet", map[string]string{"from": "21:00", "to": "06:30"})
+	if got := texts(r.scene("jules")); !strings.Contains(got, "Quiet 9 PM to 6:30 AM.") {
+		t.Errorf("quiet set:\n%s", got)
+	}
+	r.press(r.scene("jules"), "quiet_off")
+	if b := buttons(r.scene("jules")); b["quiet_off"] != nil || b["quiet"] == nil {
+		t.Errorf("quiet off: %v", b)
 	}
 	r.refused(unasked, "post", `{"text":"hello","kind":"alert"}`, "off")
 	r.ok(tap, "settings_set", `{"key":"quiet","value":"off"}`)
