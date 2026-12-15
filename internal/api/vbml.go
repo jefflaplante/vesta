@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/jeff/vesta/internal/config"
+	"github.com/jefflaplante/vesta/internal/config"
 )
 
 // FormatResult contains the formatted character array and any warnings
@@ -17,68 +17,17 @@ type FormatResult struct {
 // Format converts a message string to a Vestaboard character array.
 // Handles text, escape codes like {63}, centering, and auto-wrapping.
 func Format(message string, device string, centered bool) FormatResult {
-	height, width := getDimensions(device)
-	maxChars := height * width
-
-	// Handle literal \n escape sequences
-	message = strings.ReplaceAll(message, "\\n", "\n")
-
-	var lines []string
+	align := AlignLeft
+	if centered {
+		align = AlignCenter
+	}
+	l := LayOut(message, device, align)
 	var warning string
-
-	// Check if message has explicit line breaks
-	if strings.Contains(message, "\n") {
-		// Use explicit line breaks
-		lines = strings.Split(message, "\n")
-	} else {
-		// Auto-wrap the message
-		lines = wrapText(message, width)
+	if !l.Fits {
+		warning = fmt.Sprintf("Message truncated: %d lines do not fit the %d-line display (%d characters, capacity %d)",
+			l.Lines, len(l.Cells), l.Used, l.Capacity)
 	}
-
-	// Check if message exceeds capacity
-	totalChars := countDisplayChars(message)
-	if totalChars > maxChars {
-		warning = fmt.Sprintf("Message truncated: %d characters exceeds %d character display capacity", totalChars, maxChars)
-	}
-
-	// Limit to board height
-	if len(lines) > height {
-		lines = lines[:height]
-		if warning == "" {
-			warning = fmt.Sprintf("Message truncated to %d lines", height)
-		}
-	}
-
-	// Convert each line to character codes
-	var rows [][]int
-	for _, line := range lines {
-		row := lineToCharCodes(line, width, centered)
-		rows = append(rows, row)
-	}
-
-	// Pad with empty rows if needed
-	for len(rows) < height {
-		rows = append(rows, make([]int, width))
-	}
-
-	// If centering vertically, shift rows
-	if centered && len(lines) < height {
-		emptyRows := height - len(lines)
-		topPad := emptyRows / 2
-		if topPad > 0 {
-			newRows := make([][]int, height)
-			for i := 0; i < height; i++ {
-				if i < topPad || i >= topPad+len(lines) {
-					newRows[i] = make([]int, width)
-				} else {
-					newRows[i] = rows[i-topPad]
-				}
-			}
-			rows = newRows
-		}
-	}
-
-	return FormatResult{Characters: rows, Warning: warning}
+	return FormatResult{Characters: l.Cells, Warning: warning}
 }
 
 // wrapText wraps text at word boundaries to fit within width
@@ -204,6 +153,13 @@ func parseLineToCharCodes(line string) []int {
 					continue
 				}
 			}
+		}
+
+		// A bare <3 is the heart
+		if runes[i] == '<' && i+1 < len(runes) && runes[i+1] == '3' {
+			codes = append(codes, 62)
+			i += 2
+			continue
 		}
 
 		// Regular character

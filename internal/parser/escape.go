@@ -6,7 +6,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/jeff/vesta/internal/config"
+	"github.com/jefflaplante/vesta/internal/config"
 )
 
 // Character codes for Vestaboard

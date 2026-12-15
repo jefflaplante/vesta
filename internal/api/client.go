@@ -9,7 +9,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jeff/vesta/internal/config"
+	"github.com/jefflaplante/vesta/internal/config"
 )
 
 const (
@@ -255,46 +255,6 @@ const (
 // CharToDisplay converts a character code back to a displayable character
 func CharToDisplay(code int) string {
 	switch code {
-	case 0:
-		return " "
-	case 37:
-		return "!"
-	case 38:
-		return "@"
-	case 39:
-		return "#"
-	case 40:
-		return "$"
-	case 41:
-		return "("
-	case 42:
-		return ")"
-	case 44:
-		return "-"
-	case 45:
-		return "+"
-	case 46:
-		return "&"
-	case 47:
-		return "="
-	case 48:
-		return ";"
-	case 49:
-		return ":"
-	case 52:
-		return "'"
-	case 53:
-		return "\""
-	case 54:
-		return "%"
-	case 55:
-		return ","
-	case 56:
-		return "."
-	case 59:
-		return "/"
-	case 60:
-		return "?"
 	case 62:
 		return "♥" // heart/degree
 	case 63:
@@ -315,18 +275,12 @@ func CharToDisplay(code int) string {
 		return ansiBlack + "█" + ansiReset
 	case 71:
 		return ansiWhite + "█" + ansiReset // filled = white block
-	default:
-		if code >= 1 && code <= 26 {
-			return string(rune('A' + code - 1))
-		}
-		if code >= 27 && code <= 35 {
-			return string(rune('1' + code - 27))
-		}
-		if code == 36 {
-			return "0"
-		}
-		return "?"
 	}
+	// The same table charToCode reads, the other way round.
+	if r, ok := codeRune(code); ok {
+		return string(r)
+	}
+	return "?"
 }
 
 // DisplayBoard renders the board state as a string

@@ -56,12 +56,12 @@ The local API allows direct communication with your board over your local networ
 
 ```sh
 # Clone and build
-git clone https://github.com/jeff/vesta.git
+git clone https://github.com/jefflaplante/vesta.git
 cd vesta
 make build
 
 # Or install directly
-go install .
+go install github.com/jefflaplante/vesta@latest
 ```
 
 ### Configure

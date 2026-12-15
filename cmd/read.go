@@ -3,7 +3,7 @@ package cmd
 import (
 	"fmt"
 
-	"github.com/jeff/vesta/internal/api"
+	"github.com/jefflaplante/vesta/internal/api"
 	"github.com/spf13/cobra"
 )
 

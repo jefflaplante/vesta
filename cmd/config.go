@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/jeff/vesta/internal/config"
+	"github.com/jefflaplante/vesta/internal/config"
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 )
@@ -26,8 +26,17 @@ var configShowCmd = &cobra.Command{
 		fmt.Printf("API Mode:    %s\n", cfg.APIMode)
 		fmt.Printf("Local URL:   %s\n", valueOrNotSet(cfg.LocalURL))
 		fmt.Printf("Local Token: %s\n", cfg.MaskedLocalToken())
+		fmt.Printf("Timezone:    %s\n", valueOrDefault(cfg.Timezone, "(local)"))
+		fmt.Printf("State dir:   %s\n", cfg.StateDir())
 		return nil
 	},
+}
+
+func valueOrDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
 }
 
 func valueOrNotSet(v string) string {
@@ -45,7 +54,8 @@ var configSetCmd = &cobra.Command{
 Available keys:
   token       - Your Vestaboard cloud API token
   device      - Device type (note or flagship)
-  api-mode    - API mode (cloud or local)
+  api-mode    - API mode (cloud, local, or fake: a file, for tests)
+  timezone    - IANA zone for schedules and quiet hours (e.g. America/Denver)
   local-url   - Local API URL (ip:port, e.g., 192.168.1.100:7000)
   local-token - Local API token
 
@@ -94,9 +104,17 @@ Examples:
 			}
 			value := args[1]
 			if !config.ValidAPIMode(value) {
-				return fmt.Errorf("invalid API mode '%s'. Use 'cloud' or 'local'", value)
+				return fmt.Errorf("invalid API mode '%s'. Use 'cloud', 'local' or 'fake'", value)
 			}
 			cfg.APIMode = value
+		case "timezone":
+			if len(args) < 2 {
+				return fmt.Errorf("timezone requires a value (e.g., America/Denver)")
+			}
+			cfg.Timezone = args[1]
+			if _, err := cfg.Location(); err != nil {
+				return err
+			}
 		case "local-url":
 			if len(args) < 2 {
 				return fmt.Errorf("local-url requires a value (e.g., 192.168.1.100:7000)")
@@ -117,7 +135,7 @@ Examples:
 			}
 			cfg.LocalToken = value
 		default:
-			return fmt.Errorf("unknown config key '%s'. Use 'token', 'device', 'api-mode', 'local-url', or 'local-token'", key)
+			return fmt.Errorf("unknown config key '%s'. Use 'token', 'device', 'api-mode', 'timezone', 'local-url', or 'local-token'", key)
 		}
 
 		if err := cfg.Save(); err != nil {
