@@ -124,9 +124,13 @@ Use "-" to read the message from stdin:
 				fmt.Fprintln(cmd.ErrOrStderr(), w)
 			}
 		}
-		e, err := engine.New(cfg)
-		if err != nil {
-			return err
+		var e *engine.Engine
+		if name != "paths" {
+			// paths needs no board, so it answers when one cannot be set up.
+			var err error
+			if e, err = engine.New(cfg); err != nil {
+				return err
+			}
 		}
 		res, err := tools.Call(e, engine.Caller{Origin: engine.OriginCLI}, name, raw)
 		if res != nil && err == nil {

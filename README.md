@@ -251,6 +251,22 @@ State is a few JSON files in `~/.local/share/vesta` (`VESTA_DIR`, or `dir`
 in the config). `timezone` in the config (an IANA name) is the zone of the
 schedule and the quiet hours; the default is the machine's.
 
+### Which config and state a run uses
+
+`vesta paths` (add `--json` for a script) shows the config file and state
+directory a run would use and what chose each (`VESTA_CONFIG`, `VESTA_DIR`,
+`dir` in the config, or the default), the state files, the API mode,
+whether each token is set and from where (never its value), and any second
+state directory it finds on the machine, with a warning when there is one.
+It reads only, and it still answers when the config does not load or the
+board is not set up. The Conduit plugin answers the same question for
+itself, so the two can be compared:
+
+```bash
+vesta paths                         # what a command typed here would use
+conduit plugins call vesta paths    # what the plugin uses
+```
+
 ### JSON output
 
 `--json` prints a command's result as JSON: every tool command, and `read`,

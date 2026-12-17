@@ -84,9 +84,12 @@ var conduitCallCmd = &cobra.Command{
 		if req.Tool != "" && req.Tool != args[0] {
 			return fmt.Errorf("request names tool %q but the command names %q", req.Tool, args[0])
 		}
-		p, err := conduitPlugin()
-		if err != nil {
-			return err
+		p := &plugin.Plugin{Version: Version}
+		if args[0] != "paths" {
+			// paths needs no board, so it answers when one cannot be set up.
+			if p, err = conduitPlugin(); err != nil {
+				return err
+			}
 		}
 		res, err := p.Call(args[0], req.Args, req.Context)
 		if err != nil {

@@ -19,7 +19,7 @@ const Guide = `The owner has a small split-flap message board at home. These too
 
 **The owner's own.** ` + "`clear`, `hold`, `show_now`, `saved_remove`" + ` and every ` + "`schedule_*`" + ` change work only when the owner asked in this conversation. ` + "`settings_set`" + ` never works for you: your limits change by the owner's tap only. Do not ask the owner to loosen them unless they bring it up.
 
-**Reading.** ` + "`show`" + ` says what is on the board, who put it there, until when, and what is next. ` + "`schedule_list`, `saved_list`" + ` and ` + "`history`" + ` list the rest; history includes every refused, waiting and dropped post with the reason. Ids are 8 characters and are printed by these tools.
+**Reading.** ` + "`show`" + ` says what is on the board, who put it there, until when, and what is next. ` + "`schedule_list`, `saved_list`" + ` and ` + "`history`" + ` list the rest; history includes every refused, waiting and dropped post with the reason. Ids are 8 characters and are printed by these tools. ` + "`paths`" + ` says where vesta's config and state files are, for the owner's checks; it shows no token.
 
 **Scheduling.** ` + "`schedule_add`" + ` takes text, ` + "`at`" + ` (24-hour HH:MM, the owner's time zone) and ` + "`repeat`" + ` (once, daily, weekdays, weekends). ` + "`schedule_skip`" + ` skips one run only.
 

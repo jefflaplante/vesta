@@ -184,6 +184,13 @@ func All() []Tool {
 			},
 		},
 		{
+			Name: "paths", Desc: "Where vesta keeps its files and what chose each place: the config file, the state directory and its files, the API mode, whether the tokens are set (never their values), the environment variables consulted, and any second state directory found on the machine. For checking that the command line and the plugin use one config and one state. Reads only.",
+			Run: func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
+				r := PathsReport()
+				return &engine.Result{Content: r.Text(), Data: r}, nil
+			},
+		},
+		{
 			Name: "tick", Desc: "The board's clock, run by the gateway's timer about once a minute: ends holds and dwells whose time is up, fires scheduled messages, reads the board back. You never need to call it.",
 			Write: true, Changes: everyView,
 			Run: func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) { return e.Tick(c) },

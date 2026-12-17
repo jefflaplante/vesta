@@ -28,7 +28,7 @@ func TestConduitVerbs(t *testing.T) {
 
 	out, err := run(t, "conduit", "manifest")
 	var m plugin.Manifest
-	if err != nil || json.Unmarshal([]byte(out), &m) != nil || m.Name != "vesta" || len(m.Tools) != 19 || len(m.Views) != 5 {
+	if err != nil || json.Unmarshal([]byte(out), &m) != nil || m.Name != "vesta" || len(m.Tools) != 20 || len(m.Views) != 5 {
 		t.Fatalf("manifest: %v\n%s", err, out)
 	}
 

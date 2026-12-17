@@ -21,6 +21,15 @@ type Config struct {
 	// Dir is the state directory. Empty means VESTA_DIR, else
 	// ~/.local/share/vesta.
 	Dir string `yaml:"dir,omitempty"`
+
+	// TokenFrom, LocalTokenFrom, LocalURLFrom and APIModeFrom say where
+	// Load took each value from: "$NAME" for an environment variable,
+	// "config file", "default", or "" for one that is not set. For the
+	// paths report; never saved.
+	TokenFrom      string `yaml:"-"`
+	LocalTokenFrom string `yaml:"-"`
+	LocalURLFrom   string `yaml:"-"`
+	APIModeFrom    string `yaml:"-"`
 }
 
 const (
@@ -54,20 +63,39 @@ func paths() (file, dir string) {
 	return configFile, configDir
 }
 
-// StateDir returns the directory vesta keeps its state in: VESTA_DIR, the
-// config's `dir`, or ~/.local/share/vesta.
-func (c *Config) StateDir() string {
-	if d := os.Getenv("VESTA_DIR"); d != "" {
-		return d
+// File returns the config file in effect and what chose it.
+func File() (file, source string) {
+	if p := os.Getenv("VESTA_CONFIG"); p != "" {
+		return p, "$VESTA_CONFIG"
 	}
-	if c.Dir != "" {
-		return c.Dir
-	}
+	return configFile, "default (no $VESTA_CONFIG)"
+}
+
+// DefaultStateDir is the state directory when nothing names another.
+func DefaultStateDir() string {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		home = os.Getenv("HOME")
 	}
 	return filepath.Join(home, ".local", "share", "vesta")
+}
+
+// StateDir returns the directory vesta keeps its state in: VESTA_DIR, the
+// config's `dir`, or ~/.local/share/vesta.
+func (c *Config) StateDir() string {
+	dir, _ := c.StateDirSource()
+	return dir
+}
+
+// StateDirSource is StateDir with what chose the directory.
+func (c *Config) StateDirSource() (dir, source string) {
+	if d := os.Getenv("VESTA_DIR"); d != "" {
+		return d, "$VESTA_DIR"
+	}
+	if c.Dir != "" {
+		return c.Dir, "`dir` in the config file"
+	}
+	return DefaultStateDir(), "default (no $VESTA_DIR, no `dir` in the config file)"
 }
 
 // Location returns the zone schedules and quiet hours are read in.
@@ -102,20 +130,38 @@ func Load() (*Config, error) {
 		}
 	}
 
+	cfg.APIModeFrom = "default"
+	if cfg.APIMode != APIModeCloud {
+		cfg.APIModeFrom = "config file"
+	}
+	if cfg.Token != "" {
+		cfg.TokenFrom = "config file"
+	}
+	if cfg.LocalToken != "" {
+		cfg.LocalTokenFrom = "config file"
+	}
+	if cfg.LocalURL != "" {
+		cfg.LocalURLFrom = "config file"
+	}
+
 	// Environment variables override config file
 	if envToken := os.Getenv("VESTABOARD_API_KEY"); envToken != "" {
 		cfg.Token = envToken
+		cfg.TokenFrom = "$VESTABOARD_API_KEY"
 		os.Unsetenv("VESTABOARD_API_KEY")
 	}
 	if envLocalToken := os.Getenv("VESTABOARD_LOCAL_API_KEY"); envLocalToken != "" {
 		cfg.LocalToken = envLocalToken
+		cfg.LocalTokenFrom = "$VESTABOARD_LOCAL_API_KEY"
 		os.Unsetenv("VESTABOARD_LOCAL_API_KEY")
 	}
 	if envLocalURL := os.Getenv("VESTABOARD_LOCAL_URL"); envLocalURL != "" {
 		cfg.LocalURL = envLocalURL
+		cfg.LocalURLFrom = "$VESTABOARD_LOCAL_URL"
 	}
 	if envAPIMode := os.Getenv("VESTABOARD_API_MODE"); envAPIMode != "" {
 		cfg.APIMode = envAPIMode
+		cfg.APIModeFrom = "$VESTABOARD_API_MODE"
 	}
 
 	// Default APIMode if empty

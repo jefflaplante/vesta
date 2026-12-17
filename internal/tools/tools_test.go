@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/jefflaplante/vesta/internal/api"
+	"github.com/jefflaplante/vesta/internal/config"
 	"github.com/jefflaplante/vesta/internal/engine"
 )
 
@@ -105,6 +106,23 @@ func TestEveryTool(t *testing.T) {
 	has(call(tap, "clear", `{}`), "blank")
 	has(call(agent, "history", `{"limit":50}`), "Jules meeting showed")
 	mark("settings_set", "tick", "clear", "history")
+
+	// paths needs no engine and shows where the state is, never a token.
+	t.Setenv("VESTA_DIR", e.Dir)
+	PathsInput.Config = &config.Config{APIMode: config.APIModeFake, APIModeFrom: "$VESTABOARD_API_MODE", Token: "s3cret-token", TokenFrom: "$VESTABOARD_API_KEY"}
+	res, err := Call(nil, engine.Caller{Origin: engine.OriginAgent}, "paths", map[string]any{})
+	if err != nil {
+		t.Fatalf("paths: %v", err)
+	}
+	for _, want := range []string{"state directory", e.Dir, "chosen by: $VESTA_DIR", "fake board", "set, from $VESTABOARD_API_KEY (value hidden)"} {
+		if !strings.Contains(res.Content, want) {
+			t.Errorf("paths lacks %q:\n%s", want, res.Content)
+		}
+	}
+	if raw, _ := json.Marshal(res); strings.Contains(string(raw), "s3cret-token") {
+		t.Error("paths shows the token")
+	}
+	mark("paths")
 
 	for _, tool := range All() {
 		if !seen[tool.Name] {

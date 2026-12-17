@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/jefflaplante/vesta/internal/config"
+	"github.com/jefflaplante/vesta/internal/tools"
 	"github.com/spf13/cobra"
 )
 
@@ -33,9 +34,21 @@ Examples:
 	PersistentPreRunE: func(cmd *cobra.Command, args []string) error {
 		var err error
 		cfg, err = config.Load()
+		tools.PathsInput.Version = Version
+		tools.PathsInput.LocalFlag = localFlag
+		if pathsOnly(cmd, args) {
+			// The report answers for a config that does not load and a
+			// board that is not set up: that is when it is needed most.
+			if err != nil {
+				cfg = &config.Config{}
+			}
+			tools.PathsInput.Config, tools.PathsInput.LoadError = cfg, err
+			return nil
+		}
 		if err != nil {
 			return err
 		}
+		tools.PathsInput.Config = cfg
 
 		// Override device from flag
 		if deviceFlag != "" {
@@ -62,6 +75,12 @@ Examples:
 
 		return nil
 	},
+}
+
+// pathsOnly reports whether the command is the paths report: `vesta paths`
+// or `vesta conduit call paths`.
+func pathsOnly(cmd *cobra.Command, args []string) bool {
+	return cmd.Name() == "paths" || (cmd.Name() == "call" && len(args) > 0 && args[0] == "paths")
 }
 
 func Execute() {

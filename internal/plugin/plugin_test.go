@@ -115,7 +115,7 @@ func TestManifest(t *testing.T) {
 			t.Errorf("no view %q", name)
 		}
 	}
-	want := "show preview send post clear hold show_now schedule_add schedule_edit schedule_remove schedule_skip schedule_list saved_add saved_remove saved_list history draft_set settings_set tick"
+	want := "show preview send post clear hold show_now schedule_add schedule_edit schedule_remove schedule_skip schedule_list saved_add saved_remove saved_list history draft_set settings_set paths tick"
 	var names []string
 	for _, tool := range m.Tools {
 		names = append(names, tool.Name)

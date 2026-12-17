@@ -102,3 +102,58 @@ func TestCommandLine(t *testing.T) {
 		t.Fatalf("a mistyped mode was accepted: %v", err)
 	}
 }
+
+// paths reports the config file and state directory in effect, and still
+// answers when the config cannot be used.
+func TestPaths(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("VESTA_CONFIG", filepath.Join(dir, "none.yaml"))
+	t.Setenv("VESTA_DIR", filepath.Join(dir, "state"))
+	t.Setenv("VESTABOARD_API_MODE", "fake")
+	t.Setenv("VESTABOARD_API_KEY", "s3cret-token")
+	t.Setenv("VESTABOARD_LOCAL_API_KEY", "")
+	t.Setenv("CONDUIT_PLUGIN", "")
+	t.Setenv("CONDUIT_PLUGIN_DATA", "")
+	t.Setenv("CONDUIT_DATA_DIR", "")
+
+	out, err := run(t, "paths")
+	if err != nil {
+		t.Fatalf("paths: %v\n%s", err, out)
+	}
+	for _, want := range []string{"run as: command line", filepath.Join(dir, "none.yaml"), "chosen by: $VESTA_CONFIG",
+		filepath.Join(dir, "state"), "chosen by: $VESTA_DIR", "fake, from $VESTABOARD_API_MODE", "set, from $VESTABOARD_API_KEY (value hidden)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("paths lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "s3cret-token") {
+		t.Errorf("paths shows the token:\n%s", out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "state")); err == nil {
+		t.Error("paths created the state directory")
+	}
+
+	// A second state directory where the defaults put it is named.
+	stray := filepath.Join(dir, ".local", "share", "vesta")
+	if err := os.MkdirAll(stray, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(stray, "state.json"), []byte("{}"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err = run(t, "paths")
+	if err != nil || !strings.Contains(out, "WARNING: A second vesta store exists at "+stray) {
+		t.Errorf("the second state directory is not reported: %v\n%s", err, out)
+	}
+
+	// A mode that does not load: every other command refuses, paths says why.
+	t.Setenv("VESTABOARD_API_MODE", "nonsense")
+	if _, err := run(t, "show"); err == nil {
+		t.Fatal("show ran with an invalid API mode")
+	}
+	out, err = run(t, "paths")
+	if err != nil || !strings.Contains(out, "The config could not be loaded") {
+		t.Errorf("paths with a config that does not load: %v\n%s", err, out)
+	}
+}
