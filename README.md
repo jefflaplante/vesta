@@ -320,13 +320,27 @@ echo '{"protocol":1,"args":{"text":"HELLO"},"context":{"origin":"cli"}}' | vesta
 vesta conduit view board
 ```
 
+The protocol is served by
+[aegis-plugin-sdk](https://github.com/jefflaplante/aegis-plugin-sdk): its
+`Main` answers the three verbs, decodes the arguments strictly, checks the
+call's origin against each tool's list, and adds the `paths` tool. The
+tools and the command line come from one table (`internal/plugin/tools.go`):
+each tool is also a command, with its arguments as flags.
+
 The call's context decides whose call it is. A tap and the command line are
-the owner. A model turn is the owner only when the gateway says a person is
-in it (`"interactive": true`); otherwise `send` is treated as `post` with
-kind alert and the owner-only tools are refused. `settings_set` works from
-a tap or the command line only, so the assistant cannot change its own
-limits. Anything the context does not say is read as the least trusted
-caller.
+the owner, and a request with no context is the command line. A model turn
+is the owner only when the gateway says a person is in it
+(`"interactive": true`); otherwise `send` is treated as `post` with kind
+alert and the owner-only tools are refused. A device is read as such a turn.
+`settings_set` works from a tap or the command line only, so the assistant
+cannot change its own limits, and the timer may run only `tick` (and
+`paths`). An origin the protocol does not know is refused.
+
+A refusal, and a board that does not take a message, is `{"ok": false}`
+with exit status 0. A fault on this machine (a state file that cannot be
+read or written) is a protocol failure: exit status 1, the reason on
+stderr. One vesta at a time changes the state; another waits up to 10
+seconds, then answers that vesta is busy.
 
 ### Wrap vectors
 
