@@ -209,7 +209,13 @@ func (e *Engine) EventLine(ev Event) string {
 		}
 	}
 	reason := ""
-	if ev.Reason != "" {
+	switch ev.Reason {
+	case "":
+	case ReasonShownNow:
+		// The reason names how the post went up, not that it is up now:
+		// a history line says what happened then.
+		reason = ", by hand"
+	default:
 		reason = ": " + ev.Reason
 	}
 	id := ""

@@ -913,6 +913,10 @@ func TestShowNowSavedAndDraft(t *testing.T) {
 		t.Fatalf("show_now of a history line: %q", r.shown())
 	}
 	r.refused(r.e.ShowNow(tap, "ffffffff"))
+	// The history says how it went up, not that it is up now.
+	if h := r.must(r.e.History(5)).Content; strings.Contains(h, "shown now") || !strings.Contains(h, "“BACK IN 5”, by hand") {
+		t.Errorf("history: %s", h)
+	}
 	if snap, _ := r.e.Snapshot(0); len(snap.Upcoming) != 1 {
 		t.Fatal("show_now used up the scheduled run")
 	}
