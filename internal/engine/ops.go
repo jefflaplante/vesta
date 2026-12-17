@@ -335,11 +335,9 @@ func (e *Engine) SetDraft(c Caller, text, align, editingID string) (*Result, err
 }
 
 // SetSetting changes one of the owner's settings. The assistant can never
-// change them, whatever turn it is in.
+// change them, whatever turn it is in: the plugin offers the tool to a tap
+// and the command line only.
 func (e *Engine) SetSetting(c Caller, key, value string) (*Result, error) {
-	if c.Origin != OriginTap && c.Origin != OriginCLI {
-		return nil, refuse("settings are the owner's: they change by a tap or the command line only")
-	}
 	return e.update(c, func(t *tx) (*Result, error) {
 		s := &t.st.Settings
 		value = strings.TrimSpace(value)

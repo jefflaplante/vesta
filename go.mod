@@ -3,6 +3,7 @@ module github.com/jefflaplante/vesta
 go 1.22
 
 require (
+	github.com/jefflaplante/aegis-plugin-sdk v0.1.0
 	github.com/spf13/cobra v1.10.2
 	golang.org/x/term v0.20.0
 	gopkg.in/yaml.v3 v3.0.1

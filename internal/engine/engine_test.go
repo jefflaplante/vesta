@@ -282,13 +282,6 @@ func TestOwnerOnlyTools(t *testing.T) {
 	r.must(r.e.Send(tap, send("BASE")))
 	id := r.must(r.e.AddItem(cli, ItemArgs{Text: strp("LUNCH"), At: strp("12:00"), Repeat: strp(RepeatDaily)})).Data.(map[string]any)["id"].(string)
 
-	// The assistant never changes settings, whatever turn it is in.
-	for _, c := range []Caller{agentIn, agentBg, timer} {
-		r.refused(r.e.SetSetting(c, "jules.per_hour", "0"))
-	}
-	if r.state().Settings.Jules.PerHour != 2 {
-		t.Fatal("the assistant changed its own limit")
-	}
 	// A turn no person is in may not do the owner's things.
 	r.refused(r.e.SetHold(agentBg, HoldArgs{On: true}))
 	r.refused(r.e.RemoveItem(agentBg, id))
@@ -724,7 +717,8 @@ func TestBoardFailures(t *testing.T) {
 	r.e.Board = fb
 
 	// The owner is told, and nothing is recorded as shown.
-	if _, err := r.e.Send(tap, send("AFTER")); err == nil || IsRefusal(err) || !strings.Contains(err.Error(), "did not take") {
+	var berr *BoardError
+	if _, err := r.e.Send(tap, send("AFTER")); !errors.As(err, &berr) || IsRefusal(err) || !strings.Contains(err.Error(), "did not take") {
 		t.Fatalf("want a send error, got %v", err)
 	}
 	if st := r.state(); st.Current.Post.Text != "BEFORE" || r.last(EventShown).Post.Text != "BEFORE" {

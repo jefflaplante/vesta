@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/jefflaplante/aegis-plugin-sdk/lock"
 	"github.com/jefflaplante/vesta/internal/api"
 )
 
@@ -49,6 +50,15 @@ func IsRefusal(err error) bool {
 	var r *Refusal
 	return errors.As(err, &r)
 }
+
+// BoardError is a send the board did not take: the network, the board's
+// API or its answer. The caller is told it in words; it is not a fault of
+// this machine.
+type BoardError struct{ Err error }
+
+func (e *BoardError) Error() string { return "the board did not take the message: " + e.Err.Error() }
+
+func (e *BoardError) Unwrap() error { return e.Err }
 
 // Views a change can touch.
 const (
@@ -153,7 +163,7 @@ func (e *Engine) update(c Caller, fn func(t *tx) (*Result, error)) (*Result, err
 	if err := os.MkdirAll(e.Dir, 0o700); err != nil {
 		return nil, err
 	}
-	unlock, err := lockDir(e.path(lockFile))
+	unlock, err := e.lock()
 	if err != nil {
 		return nil, err
 	}
@@ -213,12 +223,22 @@ func historyOnly(events []Event) []string {
 	return []string{ViewJules, ViewHistory}
 }
 
+// lock takes the state directory's lock, waiting at most lock.DefaultWait
+// for another vesta to let go of it.
+func (e *Engine) lock() (func(), error) {
+	unlock, err := lock.Acquire(e.path(lockFile), 0)
+	if errors.Is(err, lock.ErrBusy) {
+		return nil, refuse("vesta is busy: another vesta is still changing the board's state. Try again in a moment")
+	}
+	return unlock, err
+}
+
 // view runs fn on a consistent copy of the state without changing it.
 func (e *Engine) view(fn func(t *tx) error) error {
 	if err := os.MkdirAll(e.Dir, 0o700); err != nil {
 		return err
 	}
-	unlock, err := lockDir(e.path(lockFile))
+	unlock, err := e.lock()
 	if err != nil {
 		return err
 	}
@@ -254,7 +274,7 @@ func (t *tx) sync() error {
 		}
 	}
 	if err := t.e.Board.Send(want); err != nil && !api.IsAlreadyShown(err) {
-		return fmt.Errorf("the board did not take the message: %w", err)
+		return &BoardError{Err: err}
 	}
 	at := t.e.Now()
 	t.st.Board, t.st.LastSendAt = want, &at
