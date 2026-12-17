@@ -55,14 +55,23 @@ The local API allows direct communication with your board over your local networ
 ### Install
 
 ```sh
-# Clone and build
+# Clone, build and install to ~/.local/bin
 git clone https://github.com/jefflaplante/vesta.git
 cd vesta
-make build
+make install
 
-# Or install directly
+# Somewhere else
+make install PREFIX=/usr/local      # /usr/local/bin/vesta
+make install BINDIR=/opt/bin        # /opt/bin/vesta
+
+# Or with the Go toolchain alone, to $GOBIN (~/go/bin)
 go install github.com/jefflaplante/vesta@latest
 ```
+
+`make install` used to run `go install`, which put the binary in
+`~/go/bin`. If one is still there and comes first on your `PATH`, remove
+it: `rm ~/go/bin/vesta`. `make uninstall` removes the installed binary and
+leaves the config and state alone.
 
 ### Configure
 

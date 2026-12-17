@@ -1,7 +1,10 @@
-.PHONY: build test clean install lint fmt vet
+.PHONY: build test clean install uninstall lint fmt vet
 
 BINARY := vesta
 GO := go
+
+PREFIX := $(HOME)/.local
+BINDIR := $(PREFIX)/bin
 
 VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo "dev")
 COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null || echo "unknown")
@@ -24,8 +27,16 @@ clean:
 	rm -f $(BINARY)
 	$(GO) clean
 
-install:
-	$(GO) install .
+# Build and install to $(BINDIR), ~/.local/bin unless PREFIX or BINDIR says
+# otherwise, the same as bujo, fuel, reps, vitals and spot.
+install: build
+	install -d $(BINDIR)
+	install -m 755 $(BINARY) $(BINDIR)/$(BINARY)
+	@echo "Installed $(BINARY) to $(BINDIR)/$(BINARY)"
+
+# Remove the installed binary (config and state are left alone).
+uninstall:
+	rm -f $(BINDIR)/$(BINARY)
 
 fmt:
 	$(GO) fmt ./...
