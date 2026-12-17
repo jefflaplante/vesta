@@ -1,17 +1,27 @@
 package cmd
 
 import (
-	"encoding/json"
-	"fmt"
-	"io"
-
+	"github.com/jefflaplante/aegis-plugin-sdk/pathsreport"
 	"github.com/jefflaplante/vesta/internal/engine"
-	"github.com/jefflaplante/vesta/internal/plugin"
+	vestaplugin "github.com/jefflaplante/vesta/internal/plugin"
 	"github.com/spf13/cobra"
 )
 
-// maxRequest bounds what `conduit call` reads from stdin.
-const maxRequest = 1 << 20
+// pathsInput is what the paths report is about; the root command sets it
+// once the config is loaded.
+var pathsInput vestaplugin.PathsInput
+
+// vesta is the tools and views, served to a gateway by `vesta conduit` and
+// made into the commands by toolCommand. The engine is made from the
+// config when a call or a view needs it.
+var vesta = vestaplugin.New(vestaplugin.Options{
+	Version: Version,
+	Engine:  func() (*engine.Engine, error) { return engine.New(cfg) },
+	Paths: func() *pathsreport.Report {
+		pathsInput.Version = Version
+		return vestaplugin.PathsReport(pathsInput)
+	},
+})
 
 var conduitCmd = &cobra.Command{
 	Use:   "conduit",
@@ -29,18 +39,9 @@ arguments. A refusal is {"ok": false, "error": ...} with exit status 0.`,
   vesta conduit view board`,
 }
 
-func conduitPlugin() (*plugin.Plugin, error) {
-	e, err := engine.New(cfg)
-	if err != nil {
-		return nil, err
-	}
-	return &plugin.Plugin{Engine: e, Version: Version}, nil
-}
-
-func printJSON(cmd *cobra.Command, v any) error {
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	enc.SetEscapeHTML(false)
-	return enc.Encode(v)
+// serve answers one request the way the SDK does.
+func serve(cmd *cobra.Command, verb ...string) error {
+	return vesta.Main(verb, cmd.InOrStdin(), cmd.OutOrStdout())
 }
 
 var conduitManifestCmd = &cobra.Command{
@@ -49,13 +50,10 @@ var conduitManifestCmd = &cobra.Command{
 	Args:         cobra.NoArgs,
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		// A board that is not configured fails here, so Conduit reports the
-		// plugin as not loaded instead of offering tools that cannot work.
-		p, err := conduitPlugin()
-		if err != nil {
-			return err
-		}
-		return printJSON(cmd, p.Manifest())
+		// A board that is not configured fails here (the plugin's Check),
+		// so Conduit reports the plugin as not loaded instead of offering
+		// tools that cannot work.
+		return serve(cmd, "manifest")
 	},
 }
 
@@ -65,37 +63,7 @@ var conduitCallCmd = &cobra.Command{
 	Args:         cobra.ExactArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		data, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), maxRequest+1))
-		if err != nil {
-			return fmt.Errorf("reading request: %w", err)
-		}
-		if len(data) > maxRequest {
-			return fmt.Errorf("request is larger than %d bytes", maxRequest)
-		}
-		var req plugin.CallRequest
-		if len(data) > 0 {
-			if err := json.Unmarshal(data, &req); err != nil {
-				return fmt.Errorf("parsing request: %w", err)
-			}
-		}
-		if req.Protocol != 0 && req.Protocol != plugin.ProtocolVersion {
-			return fmt.Errorf("protocol %d is not supported (this plugin speaks %d)", req.Protocol, plugin.ProtocolVersion)
-		}
-		if req.Tool != "" && req.Tool != args[0] {
-			return fmt.Errorf("request names tool %q but the command names %q", req.Tool, args[0])
-		}
-		p := &plugin.Plugin{Version: Version}
-		if args[0] != "paths" {
-			// paths needs no board, so it answers when one cannot be set up.
-			if p, err = conduitPlugin(); err != nil {
-				return err
-			}
-		}
-		res, err := p.Call(args[0], req.Args, req.Context)
-		if err != nil {
-			return err
-		}
-		return printJSON(cmd, res)
+		return serve(cmd, "call", args[0])
 	},
 }
 
@@ -105,15 +73,7 @@ var conduitViewCmd = &cobra.Command{
 	Args:         cobra.ExactArgs(1),
 	SilenceUsage: true,
 	RunE: func(cmd *cobra.Command, args []string) error {
-		p, err := conduitPlugin()
-		if err != nil {
-			return err
-		}
-		res, err := p.View(args[0])
-		if err != nil {
-			return err
-		}
-		return printJSON(cmd, res)
+		return serve(cmd, "view", args[0])
 	},
 }
 

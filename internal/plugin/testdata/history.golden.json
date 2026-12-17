@@ -1,0 +1,92 @@
+{
+  "ok": true,
+  "root": {
+    "actions": [
+      {
+        "effect": "keep",
+        "icon": "eye",
+        "id": "show",
+        "label": "Show now",
+        "plugin": {
+          "args": {
+            "id": "{{item.ref}}"
+          },
+          "tool": "show_now"
+        },
+        "tone": "accent"
+      },
+      {
+        "effect": "keep",
+        "icon": "reply",
+        "id": "edit",
+        "label": "Edit",
+        "plugin": {
+          "args": {
+            "editing_id": "{{item.ref}}"
+          },
+          "tool": "draft_set"
+        },
+        "tone": "info"
+      }
+    ],
+    "empty": "Nothing yet",
+    "id": "history",
+    "items": [
+      {
+        "icon": "clock",
+        "id": "h00000010",
+        "menu": [
+          "show",
+          "edit"
+        ],
+        "meta": "10:00 AM",
+        "ref": "00000010",
+        "subtitle": "Jules · Alerts · Waiting for the hold: the board is held",
+        "title": "RAIN AT 4",
+        "title_style": "mono",
+        "tone": "info"
+      },
+      {
+        "icon": "pin",
+        "id": "h00000009",
+        "meta": "10:00 AM",
+        "ref": "00000009",
+        "title": "Hold on: until 10:30 AM",
+        "trailing": []
+      },
+      {
+        "icon": "mute",
+        "id": "h00000007",
+        "menu": [
+          "show",
+          "edit"
+        ],
+        "meta": "10:00 AM",
+        "ref": "00000007",
+        "subtitle": "Jules · Journal nudges · Refused: the owner has turned nudge posts off",
+        "title": "WATER PLANTS",
+        "title_style": "mono",
+        "tone": "warn"
+      },
+      {
+        "icon": "check",
+        "id": "h00000006",
+        "menu": [
+          "show",
+          "edit"
+        ],
+        "meta": "10:00 AM",
+        "ref": "00000006",
+        "subtitle": "You · Shown",
+        "title": "DINNER AT 7",
+        "title_style": "mono"
+      }
+    ],
+    "trailing": [
+      "show",
+      "edit"
+    ],
+    "type": "list"
+  },
+  "title": "History"
+}

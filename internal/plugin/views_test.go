@@ -3,19 +3,21 @@ package plugin
 import (
 	"encoding/json"
 	"fmt"
-	"regexp"
 	"sort"
 	"strings"
 	"testing"
 	"time"
 
+	sdk "github.com/jefflaplante/aegis-plugin-sdk/plugin"
+	"github.com/jefflaplante/aegis-plugin-sdk/protocol"
 	"github.com/jefflaplante/vesta/internal/api"
 )
 
-// scene draws a view and returns it as Conduit would read it: plain JSON.
+// scene draws a view for a current gateway and returns it as Conduit would
+// read it: plain JSON.
 func (r *rig) scene(name string) map[string]any {
 	r.t.Helper()
-	res, err := r.p.View(name)
+	res, err := r.p.View(protocol.ViewRequest{Protocol: 1, View: name, Supports: sdk.AllCapabilities})
 	if err != nil || !res.OK || res.Title == "" {
 		r.t.Fatalf("view %s: %v %+v", name, err, res)
 	}
@@ -94,7 +96,7 @@ func titles(l map[string]any) []string {
 }
 
 // press runs a button the way Conduit does: the tool and the fixed args.
-func (r *rig) press(root map[string]any, id string) *CallResult {
+func (r *rig) press(root map[string]any, id string) *sdk.Result {
 	r.t.Helper()
 	b := buttons(root)[id]
 	if b == nil {
@@ -126,7 +128,7 @@ func withForm(values, form map[string]string) map[string]string {
 }
 
 // pressForm runs a button that asks for a form first.
-func (r *rig) pressForm(root map[string]any, id string, form map[string]string) *CallResult {
+func (r *rig) pressForm(root map[string]any, id string, form map[string]string) *sdk.Result {
 	r.t.Helper()
 	b := buttons(root)[id]
 	if b == nil || b["form"] == nil {
@@ -137,12 +139,12 @@ func (r *rig) pressForm(root map[string]any, id string, form map[string]string) 
 }
 
 // rowAction runs a list action on a row: {{item.ref}} filled in.
-func (r *rig) rowAction(l map[string]any, action, ref string) *CallResult {
+func (r *rig) rowAction(l map[string]any, action, ref string) *sdk.Result {
 	r.t.Helper()
 	return r.rowForm(l, action, ref, nil)
 }
 
-func (r *rig) rowForm(l map[string]any, action, ref string, form map[string]string) *CallResult {
+func (r *rig) rowForm(l map[string]any, action, ref string, form map[string]string) *sdk.Result {
 	r.t.Helper()
 	for _, a := range l["actions"].([]any) {
 		a := a.(map[string]any)
@@ -191,7 +193,7 @@ func boardCall(root map[string]any, id, typed, align string, form map[string]str
 	return call["tool"].(string), fill(call, values)
 }
 
-func (r *rig) boardAction(root map[string]any, id, typed, align string, form map[string]string) *CallResult {
+func (r *rig) boardAction(root map[string]any, id, typed, align string, form map[string]string) *sdk.Result {
 	r.t.Helper()
 	tool, args := boardCall(root, id, typed, align, form)
 	if tool == "" {
@@ -210,98 +212,25 @@ func refOf(l map[string]any, title string) string {
 	return ""
 }
 
-// The rules of Conduit's schema that a scene can break without a test of
-// its own noticing: checked for every view, empty and full.
-func checkScene(t *testing.T, name string, root map[string]any, tools map[string]bool) {
+// checkAll checks every view as the gateway will (checkPlugin), and what
+// scene.Check leaves to the gateway: a board's cells and its compose
+// field, and the symbols the gateway knows.
+func (r *rig) checkAll() {
+	r.t.Helper()
+	checkPlugin(r.t, r.p)
+	for _, v := range r.p.Views {
+		checkLocal(r.t, v.Name, r.scene(v.Name))
+	}
+}
+
+// icons are the symbols a list's rows and actions may use (Conduit's
+// internal/surface/list_node.go). scene.Check does not know them.
+const icons = "archive trash clock bell flag envelope envelope-open reply pin check star folder mute eye more undo"
+
+func checkLocal(t *testing.T, name string, root map[string]any) {
 	t.Helper()
-	id := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.\-]{0,63}$`)
-	ref := regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.:@=\-]{0,199}$`)
-	tones := "neutral accent ok warn crit info muted"
-	icons := "archive trash clock bell flag envelope envelope-open reply pin check star folder mute eye more undo"
-	formRe := regexp.MustCompile(`^\{\{form\.([a-z0-9_]+)\}\}$`)
-	hm := regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
-	// form checks an action's form and returns its field names.
-	form := func(where string, raw any) map[string]bool {
-		names := map[string]bool{}
-		f, _ := raw.(map[string]any)
-		if f == nil {
-			return names
-		}
-		fields, _ := f["fields"].([]any)
-		if len(fields) == 0 || len(fields) > 6 {
-			t.Errorf("%s %s: a form of %d fields", name, where, len(fields))
-		}
-		for _, x := range fields {
-			x := x.(map[string]any)
-			fname, _ := x["name"].(string)
-			label, _ := x["label"].(string)
-			def, hasDef := x["default"].(string)
-			if !regexp.MustCompile(`^[a-z][a-z0-9_]*$`).MatchString(fname) || names[fname] || label == "" {
-				t.Errorf("%s %s: field %v", name, where, x)
-			}
-			names[fname] = true
-			opts, _ := x["options"].([]any)
-			switch x["kind"] {
-			case "time":
-				if hasDef && !hm.MatchString(def) {
-					t.Errorf("%s %s: field %s defaults to %q", name, where, fname, def)
-				}
-			case "choice":
-				found := !hasDef
-				for _, o := range opts {
-					o := o.(map[string]any)
-					if o["value"] == "" || o["label"] == "" {
-						t.Errorf("%s %s: option %v", name, where, o)
-					}
-					found = found || o["value"] == def
-				}
-				if len(opts) == 0 || len(opts) > 8 || !found {
-					t.Errorf("%s %s: field %s has %d options, default %q", name, where, fname, len(opts), def)
-				}
-			case "text":
-			default:
-				t.Errorf("%s %s: field %s has kind %v", name, where, fname, x["kind"])
-			}
-			if x["kind"] != "choice" && opts != nil {
-				t.Errorf("%s %s: field %s has options", name, where, fname)
-			}
-		}
-		return names
-	}
-	// plugin checks a call. allowed are the templates its place takes,
-	// beside those of its form, every field of which must be used.
-	var allowed string
-	var fields map[string]bool
-	plugin := func(where string, raw any) {
-		call, _ := raw.(map[string]any)
-		tool, _ := call["tool"].(string)
-		if !tools[tool] {
-			t.Errorf("%s %s: calls %q, which is not a tool", name, where, tool)
-		}
-		args, _ := call["args"].(map[string]any)
-		for k, v := range args {
-			if s, ok := v.(string); ok {
-				for _, m := range regexp.MustCompile(`\{\{[^}]*\}\}`).FindAllString(s, -1) {
-					if f := formRe.FindStringSubmatch(m); f != nil && fields[f[1]] {
-						delete(fields, f[1])
-						continue
-					}
-					if !strings.Contains(allowed, m) {
-						t.Errorf("%s %s: argument %s uses %s", name, where, k, m)
-					}
-				}
-			}
-		}
-		for f := range fields {
-			t.Errorf("%s %s: the form's field %s is not used", name, where, f)
-		}
-	}
 	walk(root, func(n map[string]any) {
 		switch n["type"] {
-		case "text":
-			if n["value"] == nil {
-				t.Errorf("%s: a text node with no value", name)
-			}
 		case "flapboard":
 			rows, _ := n["rows"].(float64)
 			cols, _ := n["cols"].(float64)
@@ -324,9 +253,6 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 				t.Errorf("%s: device %v", name, d)
 			}
 			if c, ok := n["compose"].(map[string]any); ok {
-				if bid, _ := n["id"].(string); !id.MatchString(bid) {
-					t.Errorf("%s: a board with compose needs an id", name)
-				}
 				if p, _ := c["placeholder"].(string); p == "" || len([]rune(p)) > 80 {
 					t.Errorf("%s: compose placeholder %q", name, p)
 				}
@@ -339,87 +265,26 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 				if txt, _ := c["text"].(string); len([]rune(txt)) > 500 {
 					t.Errorf("%s: compose text of %d characters", name, len([]rune(txt)))
 				}
-				acts, _ := c["actions"].([]any)
-				if len(acts) < 1 || len(acts) > 4 {
-					t.Errorf("%s: %d compose actions", name, len(acts))
-				}
-				seen := map[string]bool{}
-				for _, a := range acts {
+				for _, a := range c["actions"].([]any) {
 					a := a.(map[string]any)
-					aid, _ := a["id"].(string)
-					if !id.MatchString(aid) || seen[aid] || a["label"] == nil || a["label"] == "" {
-						t.Errorf("%s: compose action %v", name, a)
-					}
-					seen[aid] = true
 					if st, ok := a["style"]; ok && st != "primary" && st != "plain" {
-						t.Errorf("%s: compose action %s has style %v", name, aid, st)
+						t.Errorf("%s: compose action %v has style %v", name, a["id"], st)
 					}
-					allowed, fields = "{{input.text}} {{input.align}} {{op_id}}", form("compose action "+aid, a["form"])
-					plugin("compose action "+aid, a["plugin"])
 				}
 			}
-		case "action":
-			aid, _ := n["action_id"].(string)
-			if !id.MatchString(aid) || n["label"] == "" || n["label"] == nil {
-				t.Errorf("%s: action %v", name, n)
-			}
-			allowed, fields = "", form("button "+aid, n["form"])
-			plugin("button "+aid, n["plugin"])
 		case "list":
-			if lid, _ := n["id"].(string); !id.MatchString(lid) {
-				t.Errorf("%s: a list with actions needs an id", name)
-			}
-			declared := map[string]bool{}
 			for _, a := range n["actions"].([]any) {
-				a := a.(map[string]any)
-				aid := a["id"].(string)
-				if declared[aid] || !id.MatchString(aid) {
-					t.Errorf("%s: action id %q", name, aid)
-				}
-				declared[aid] = true
-				if !strings.Contains(tones, a["tone"].(string)) || !strings.Contains(icons, a["icon"].(string)) {
-					t.Errorf("%s: action %s has tone %v icon %v", name, aid, a["tone"], a["icon"])
-				}
-				allowed, fields = "{{item.ref}} {{item.id}} {{op_id}} {{input.text}}", form("action "+aid, a["form"])
-				plugin("action "+aid, a["plugin"])
-			}
-			names := func(where string, raw any, max int) {
-				ids, _ := raw.([]any)
-				if len(ids) > max {
-					t.Errorf("%s %s: %d actions, at most %d", name, where, len(ids), max)
-				}
-				for _, x := range ids {
-					if !declared[x.(string)] {
-						t.Errorf("%s %s: names %q, which is not declared", name, where, x)
-					}
+				if icon, _ := a.(map[string]any)["icon"].(string); !strings.Contains(icons, icon) {
+					t.Errorf("%s: action icon %q", name, icon)
 				}
 			}
-			names("leading", n["leading"], 3)
-			names("trailing", n["trailing"], 3)
-			seen := map[string]bool{}
 			for _, it := range n["items"].([]any) {
 				it := it.(map[string]any)
-				iid, _ := it["id"].(string)
-				if !id.MatchString(iid) || seen[iid] {
-					t.Errorf("%s: item id %q", name, iid)
-				}
-				seen[iid] = true
-				if r, _ := it["ref"].(string); !ref.MatchString(r) {
-					t.Errorf("%s: item %s has ref %q", name, iid, r)
-				}
-				if title, _ := it["title"].(string); title == "" {
-					t.Errorf("%s: item %s has no title", name, iid)
+				if icon, ok := it["icon"].(string); ok && !strings.Contains(icons, icon) {
+					t.Errorf("%s: item %v has icon %q", name, it["id"], icon)
 				}
 				if ts, ok := it["title_style"]; ok && ts != "mono" {
-					t.Errorf("%s: item %s has title_style %v", name, iid, ts)
-				}
-				if icon, ok := it["icon"].(string); ok && !strings.Contains(icons, icon) {
-					t.Errorf("%s: item %s has icon %q", name, iid, icon)
-				}
-				names("item menu", it["menu"], 8)
-				names("item trailing", it["trailing"], 3)
-				if tap, ok := it["tap"].(string); ok && !declared[tap] {
-					t.Errorf("%s: item %s taps %q", name, iid, tap)
+					t.Errorf("%s: item %v has title_style %v", name, it["id"], ts)
 				}
 			}
 			if _, ok := n["compose"]; ok {
@@ -427,17 +292,6 @@ func checkScene(t *testing.T, name string, root map[string]any, tools map[string
 			}
 		}
 	})
-}
-
-func (r *rig) checkAll() {
-	r.t.Helper()
-	tools := map[string]bool{}
-	for _, tool := range r.p.Manifest().Tools {
-		tools[tool.Name] = true
-	}
-	for _, v := range r.p.Manifest().Views {
-		checkScene(r.t, v.Name, r.scene(v.Name), tools)
-	}
 }
 
 func TestViewsEmpty(t *testing.T) {
@@ -451,8 +305,8 @@ func TestViewsEmpty(t *testing.T) {
 			t.Errorf("%s: %v", name, l)
 		}
 	}
-	if _, err := r.p.View("nope"); err == nil {
-		t.Error("an unknown view should be a protocol failure")
+	if res, err := r.p.View(protocol.ViewRequest{View: "nope"}); err != nil || res.OK {
+		t.Errorf("an unknown view: %+v %v", res, err)
 	}
 	if r.board.Sends() != 0 {
 		t.Error("drawing a view sent to the board")

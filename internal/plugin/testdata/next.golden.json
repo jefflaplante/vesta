@@ -1,0 +1,247 @@
+{
+  "ok": true,
+  "root": {
+    "axis": "v",
+    "children": [
+      {
+        "style": "label",
+        "type": "text",
+        "value": "Waiting for the hold to end"
+      },
+      {
+        "style": "caption",
+        "type": "text",
+        "value": "Jules: RAIN AT 4 (if the hold ends by 10:15 AM)"
+      },
+      {
+        "actions": [
+          {
+            "effect": "keep",
+            "icon": "eye",
+            "id": "show",
+            "label": "Show now",
+            "plugin": {
+              "args": {
+                "id": "{{item.ref}}"
+              },
+              "tool": "show_now"
+            },
+            "tone": "accent"
+          },
+          {
+            "effect": "keep",
+            "icon": "reply",
+            "id": "edit",
+            "label": "Edit",
+            "plugin": {
+              "args": {
+                "editing_id": "{{item.ref}}"
+              },
+              "tool": "draft_set"
+            },
+            "tone": "info"
+          },
+          {
+            "effect": "keep",
+            "form": {
+              "fields": [
+                {
+                  "default": "07:00",
+                  "kind": "time",
+                  "label": "Time",
+                  "name": "at"
+                }
+              ],
+              "title": "Change the time"
+            },
+            "icon": "clock",
+            "id": "retime",
+            "label": "Change time",
+            "plugin": {
+              "args": {
+                "at": "{{form.at}}",
+                "id": "{{item.ref}}"
+              },
+              "tool": "schedule_edit"
+            },
+            "tone": "info"
+          },
+          {
+            "effect": "keep",
+            "icon": "mute",
+            "id": "skip",
+            "label": "Skip next",
+            "plugin": {
+              "args": {
+                "id": "{{item.ref}}"
+              },
+              "tool": "schedule_skip"
+            },
+            "tone": "warn"
+          },
+          {
+            "effect": "keep",
+            "icon": "undo",
+            "id": "unskip",
+            "label": "Do not skip",
+            "plugin": {
+              "args": {
+                "id": "{{item.ref}}",
+                "skip": false
+              },
+              "tool": "schedule_skip"
+            },
+            "tone": "neutral"
+          },
+          {
+            "effect": "keep",
+            "icon": "mute",
+            "id": "disable",
+            "label": "Turn off",
+            "plugin": {
+              "args": {
+                "enabled": false,
+                "id": "{{item.ref}}"
+              },
+              "tool": "schedule_edit"
+            },
+            "tone": "muted"
+          },
+          {
+            "effect": "keep",
+            "icon": "check",
+            "id": "enable",
+            "label": "Turn on",
+            "plugin": {
+              "args": {
+                "enabled": true,
+                "id": "{{item.ref}}"
+              },
+              "tool": "schedule_edit"
+            },
+            "tone": "ok"
+          },
+          {
+            "confirm": "Remove this scheduled message?",
+            "effect": "remove",
+            "icon": "trash",
+            "id": "remove",
+            "label": "Remove",
+            "plugin": {
+              "args": {
+                "id": "{{item.ref}}"
+              },
+              "tool": "schedule_remove"
+            },
+            "tone": "crit"
+          }
+        ],
+        "empty": "Nothing scheduled",
+        "id": "schedule",
+        "items": [
+          {
+            "icon": "clock",
+            "id": "i00000003",
+            "menu": [
+              "show",
+              "edit",
+              "retime",
+              "skip",
+              "disable",
+              "remove"
+            ],
+            "meta": "12:00 PM",
+            "ref": "00000003",
+            "subtitle": "Weekdays at 12 PM, until replaced",
+            "tap": "show",
+            "title": "LUNCH",
+            "title_style": "mono"
+          },
+          {
+            "icon": "clock",
+            "id": "i00000004",
+            "menu": [
+              "show",
+              "edit",
+              "retime",
+              "skip",
+              "disable",
+              "remove"
+            ],
+            "meta": "10:30 PM",
+            "ref": "00000004",
+            "subtitle": "Every day at 10:30 PM, for 1 hour",
+            "tap": "show",
+            "title": "LIGHTS OUT",
+            "title_style": "mono"
+          }
+        ],
+        "leading": [
+          "show"
+        ],
+        "trailing": [
+          "remove",
+          "skip"
+        ],
+        "type": "list"
+      },
+      {
+        "action_id": "add",
+        "form": {
+          "fields": [
+            {
+              "kind": "text",
+              "label": "Message",
+              "name": "text",
+              "placeholder": "3 lines of 15"
+            },
+            {
+              "default": "07:00",
+              "kind": "time",
+              "label": "Time",
+              "name": "at"
+            },
+            {
+              "default": "once",
+              "kind": "choice",
+              "label": "Repeat",
+              "name": "repeat",
+              "options": [
+                {
+                  "label": "Once",
+                  "value": "once"
+                },
+                {
+                  "label": "Every day",
+                  "value": "daily"
+                },
+                {
+                  "label": "Weekdays",
+                  "value": "weekdays"
+                },
+                {
+                  "label": "Weekends",
+                  "value": "weekends"
+                }
+              ]
+            }
+          ],
+          "title": "Schedule a message"
+        },
+        "label": "Add a scheduled message",
+        "plugin": {
+          "args": {
+            "at": "{{form.at}}",
+            "repeat": "{{form.repeat}}",
+            "text": "{{form.text}}"
+          },
+          "tool": "schedule_add"
+        },
+        "type": "action"
+      }
+    ],
+    "gap": 8,
+    "type": "stack"
+  },
+  "title": "Up next"
+}

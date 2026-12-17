@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/jefflaplante/vesta/internal/plugin"
+	"github.com/jefflaplante/aegis-plugin-sdk/protocol"
 )
 
 func runIn(t *testing.T, stdin string, args ...string) (string, error) {
@@ -27,15 +27,15 @@ func TestConduitVerbs(t *testing.T) {
 	t.Setenv("VESTABOARD_LOCAL_API_KEY", "")
 
 	out, err := run(t, "conduit", "manifest")
-	var m plugin.Manifest
+	var m protocol.Manifest
 	if err != nil || json.Unmarshal([]byte(out), &m) != nil || m.Name != "vesta" || len(m.Tools) != 20 || len(m.Views) != 5 {
 		t.Fatalf("manifest: %v\n%s", err, out)
 	}
 
-	call := func(tool, req string) plugin.CallResult {
+	call := func(tool, req string) protocol.CallResult {
 		t.Helper()
 		out, err := runIn(t, req, "conduit", "call", tool)
-		var res plugin.CallResult
+		var res protocol.CallResult
 		if err != nil || json.Unmarshal([]byte(out), &res) != nil {
 			t.Fatalf("call %s: %v\n%s", tool, err, out)
 		}
@@ -44,9 +44,18 @@ func TestConduitVerbs(t *testing.T) {
 	if res := call("send", `{"protocol":1,"tool":"send","args":{"text":"hello"},"context":{"origin":"tap","principal":"owner"}}`); !res.OK || len(res.Changed) == 0 {
 		t.Fatalf("send: %+v", res)
 	}
-	// No context at all is the least trusted caller.
-	if res := call("clear", `{"protocol":1,"args":{}}`); res.OK || !strings.Contains(res.Error, "owner") {
+	// No context at all is the command line.
+	if res := call("clear", `{"protocol":1,"args":{}}`); !res.OK {
 		t.Fatalf("clear with no context: %+v", res)
+	}
+	if res := call("clear", `{"protocol":1,"args":{},"context":{"origin":"agent"}}`); res.OK || !strings.Contains(res.Error, "owner") {
+		t.Fatalf("clear in an unattended turn: %+v", res)
+	}
+	if res := call("show", `{"protocol":1,"args":{},"context":{"origin":"owner"}}`); res.OK || !strings.Contains(res.Error, "unknown origin") {
+		t.Fatalf("show from an unknown origin: %+v", res)
+	}
+	if res := call("nope", `{"protocol":1,"args":{}}`); res.OK || !strings.Contains(res.Error, "no tool") {
+		t.Fatalf("an unknown tool: %+v", res)
 	}
 	if res := call("clear", `{"protocol":1,"args":{},"context":{"origin":"agent","interactive":true}}`); !res.OK {
 		t.Fatalf("clear in a live turn: %+v", res)
@@ -59,7 +68,6 @@ func TestConduitVerbs(t *testing.T) {
 		{"send", `{"protocol":2,"args":{"text":"x"}}`},
 		{"send", `{"protocol":1,"tool":"clear","args":{}}`},
 		{"send", `not json`},
-		{"nope", `{"protocol":1,"args":{}}`},
 	} {
 		if out, err := runIn(t, bad[1], "conduit", "call", bad[0]); err == nil {
 			t.Errorf("call %s %s: want a protocol failure, got %s", bad[0], bad[1], out)
@@ -67,11 +75,11 @@ func TestConduitVerbs(t *testing.T) {
 	}
 
 	out, err = run(t, "conduit", "view", "board")
-	var v plugin.ViewResult
+	var v protocol.ViewResult
 	if err != nil || json.Unmarshal([]byte(out), &v) != nil || !v.OK || v.Title != "On the board" || v.Root == nil {
 		t.Fatalf("view: %v\n%s", err, out)
 	}
-	if _, err = run(t, "conduit", "view", "nope"); err == nil {
-		t.Error("an unknown view should fail")
+	if out, err = run(t, "conduit", "view", "nope"); err != nil || !strings.Contains(out, `"ok":false`) {
+		t.Errorf("an unknown view: %v %s", err, out)
 	}
 }

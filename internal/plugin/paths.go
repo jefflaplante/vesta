@@ -1,19 +1,24 @@
-package tools
+package plugin
 
 import (
 	"os"
 	"path/filepath"
 
+	"github.com/jefflaplante/aegis-plugin-sdk/pathsreport"
 	"github.com/jefflaplante/vesta/internal/api"
 	"github.com/jefflaplante/vesta/internal/config"
 	"github.com/jefflaplante/vesta/internal/engine"
-	"github.com/jefflaplante/vesta/internal/pathsreport"
 )
 
-// PathsInput is what the paths tool reports on. The command sets it once
-// the config is loaded: the tool needs no engine, so it also answers when
-// the board cannot be set up.
-var PathsInput struct {
+// PathsInput is what the paths report is about. It needs no engine, so
+// the report also answers when the board cannot be set up.
+//
+// vesta keeps its config in a file ($VESTA_CONFIG) and its state in a
+// directory chosen by $VESTA_DIR, then the config file's `dir`, then the
+// default: three steps, which the SDK's datadir.Spec (a flag, the
+// tool's variable, the default) does not have. So the report is built
+// here, on the SDK's pathsreport.
+type PathsInput struct {
 	Config  *config.Config
 	Version string
 	// LoadError is why the config could not be loaded, when it could not.
@@ -31,8 +36,7 @@ func setOrNot(from string) string {
 
 // PathsReport says which config file and state directory a run uses and
 // what chose them. It opens and creates nothing, and shows no token.
-func PathsReport() *pathsreport.Report {
-	in := PathsInput
+func PathsReport(in PathsInput) *pathsreport.Report {
 	cfg := in.Config
 	if cfg == nil {
 		cfg = &config.Config{}

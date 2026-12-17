@@ -1,0 +1,191 @@
+{
+  "ok": true,
+  "root": {
+    "axis": "v",
+    "children": [
+      {
+        "actions": [
+          {
+            "effect": "keep",
+            "icon": "check",
+            "id": "flip",
+            "label": "Turn on or off",
+            "plugin": {
+              "args": {
+                "key": "{{item.ref}}",
+                "value": "toggle"
+              },
+              "tool": "settings_set"
+            },
+            "tone": "accent",
+            "undo": false
+          }
+        ],
+        "id": "limits",
+        "items": [
+          {
+            "icon": "check",
+            "id": "enabled",
+            "meta": "On",
+            "ref": "jules.enabled",
+            "tap": "flip",
+            "title": "Jules may post"
+          },
+          {
+            "icon": "check",
+            "id": "kind_brief",
+            "meta": "On",
+            "ref": "jules.kinds.brief",
+            "tap": "flip",
+            "title": "Morning brief"
+          },
+          {
+            "icon": "check",
+            "id": "kind_meeting",
+            "meta": "On",
+            "ref": "jules.kinds.meeting",
+            "tap": "flip",
+            "title": "Next meeting"
+          },
+          {
+            "id": "kind_nudge",
+            "meta": "Off",
+            "ref": "jules.kinds.nudge",
+            "tap": "flip",
+            "title": "Journal nudges",
+            "tone": "muted"
+          },
+          {
+            "icon": "check",
+            "id": "kind_alert",
+            "meta": "On",
+            "ref": "jules.kinds.alert",
+            "tap": "flip",
+            "title": "Alerts"
+          },
+          {
+            "id": "kind_idle",
+            "meta": "Off",
+            "ref": "jules.kinds.idle",
+            "tap": "flip",
+            "title": "Idle lines",
+            "tone": "muted"
+          }
+        ],
+        "type": "list"
+      },
+      {
+        "style": "label",
+        "type": "text",
+        "value": "At most"
+      },
+      {
+        "actions": [
+          {
+            "effect": "keep",
+            "icon": "check",
+            "id": "rate",
+            "label": "Choose",
+            "plugin": {
+              "args": {
+                "key": "jules.per_hour",
+                "value": "{{item.ref}}"
+              },
+              "tool": "settings_set"
+            },
+            "tone": "accent",
+            "undo": false
+          }
+        ],
+        "id": "rate",
+        "items": [
+          {
+            "id": "rate_1",
+            "ref": "1",
+            "tap": "rate",
+            "title": "1 an hour",
+            "tone": "muted"
+          },
+          {
+            "icon": "check",
+            "id": "rate_2",
+            "ref": "2",
+            "tap": "rate",
+            "title": "2 an hour"
+          },
+          {
+            "id": "rate_4",
+            "ref": "4",
+            "tap": "rate",
+            "title": "4 an hour",
+            "tone": "muted"
+          },
+          {
+            "id": "rate_0",
+            "ref": "0",
+            "tap": "rate",
+            "title": "No limit",
+            "tone": "muted"
+          }
+        ],
+        "type": "list"
+      },
+      {
+        "style": "caption",
+        "type": "text",
+        "value": "Quiet 10 PM to 7 AM. At most 2 an hour. Never over a held message."
+      },
+      {
+        "axis": "h",
+        "children": [
+          {
+            "action_id": "quiet",
+            "form": {
+              "fields": [
+                {
+                  "default": "22:00",
+                  "kind": "time",
+                  "label": "From",
+                  "name": "from"
+                },
+                {
+                  "default": "07:00",
+                  "kind": "time",
+                  "label": "To",
+                  "name": "to"
+                }
+              ],
+              "title": "Quiet hours"
+            },
+            "label": "Set quiet hours",
+            "plugin": {
+              "args": {
+                "key": "quiet",
+                "value": "{{form.from}}-{{form.to}}"
+              },
+              "tool": "settings_set"
+            },
+            "type": "action"
+          },
+          {
+            "action_id": "quiet_off",
+            "label": "No quiet hours",
+            "plugin": {
+              "args": {
+                "key": "quiet",
+                "value": "off"
+              },
+              "tool": "settings_set"
+            },
+            "type": "action"
+          }
+        ],
+        "gap": 8,
+        "type": "stack"
+      }
+    ],
+    "gap": 8,
+    "type": "stack"
+  },
+  "title": "Jules may post"
+}

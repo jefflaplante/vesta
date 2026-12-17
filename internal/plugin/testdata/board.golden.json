@@ -1,0 +1,106 @@
+{
+  "ok": true,
+  "root": {
+    "axis": "v",
+    "children": [
+      {
+        "caption": "You · since 10:00 AM · until replaced",
+        "cells": [
+          [
+            4,
+            9,
+            14,
+            14,
+            5,
+            18,
+            0,
+            1,
+            20,
+            0,
+            33,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ],
+          [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0
+          ]
+        ],
+        "cols": 15,
+        "device": "note",
+        "id": "board",
+        "rows": 3,
+        "type": "flapboard"
+      },
+      {
+        "style": "label",
+        "type": "text",
+        "value": "Held until 10:30 AM · 1 post waiting"
+      },
+      {
+        "axis": "h",
+        "children": [
+          {
+            "action_id": "release",
+            "label": "Release",
+            "plugin": {
+              "args": {
+                "on": false
+              },
+              "tool": "hold"
+            },
+            "type": "action"
+          },
+          {
+            "action_id": "clear",
+            "confirm": "Blank the board?",
+            "label": "Clear",
+            "plugin": {
+              "args": {},
+              "tool": "clear"
+            },
+            "type": "action"
+          }
+        ],
+        "gap": 8,
+        "type": "stack"
+      }
+    ],
+    "gap": 8,
+    "type": "stack"
+  },
+  "span": 2,
+  "title": "On the board"
+}
