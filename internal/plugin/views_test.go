@@ -9,6 +9,7 @@ import (
 	"time"
 
 	sdk "github.com/jefflaplante/aegis-plugin-sdk/plugin"
+	"github.com/jefflaplante/aegis-plugin-sdk/plugintest"
 	"github.com/jefflaplante/aegis-plugin-sdk/protocol"
 	"github.com/jefflaplante/vesta/internal/api"
 )
@@ -217,7 +218,7 @@ func refOf(l map[string]any, title string) string {
 // field, and the symbols the gateway knows.
 func (r *rig) checkAll() {
 	r.t.Helper()
-	checkPlugin(r.t, r.p)
+	plugintest.CheckPlugin(r.t, r.p)
 	for _, v := range r.p.Views {
 		checkLocal(r.t, v.Name, r.scene(v.Name))
 	}

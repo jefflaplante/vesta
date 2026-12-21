@@ -16,46 +16,6 @@ import (
 	"github.com/jefflaplante/vesta/internal/engine"
 )
 
-// formInArgument is the one problem scene.Check (aegis-plugin-sdk v0.1.0,
-// scene/check.go, checker.call) finds in vesta that the gateway accepts:
-// it wants {{form.<name>}} to be the whole argument, and the jules tile's
-// quiet hours button gives both times in one, "{{form.from}}-{{form.to}}".
-// Conduit fills a template in wherever it is in an argument
-// (internal/surface/action_form.go, expandArgs) and asks only that each
-// field is used (validateFormUse).
-var formInArgument = regexp.MustCompile(`: \{\{form\.[a-z0-9_]+\}\} must be the whole argument$`)
-
-// checkPlugin is plugintest.CheckPlugin, with the jules tile checked the
-// same way here so that formInArgument can be left out for it alone.
-func checkPlugin(t testing.TB, p *sdk.Plugin) {
-	t.Helper()
-	q := *p
-	q.Views = append([]sdk.View{}, p.Views...)
-	for i := range q.Views {
-		if q.Views[i].Name == engine.ViewJules {
-			// CheckPlugin draws every view but a sheet: checked below.
-			q.Views[i].Sheet = true
-		}
-	}
-	plugintest.CheckPlugin(t, &q)
-
-	m := p.Manifest()
-	for name, supports := range plugintest.Gateways {
-		res, err := p.View(protocol.ViewRequest{Protocol: protocol.Version, View: engine.ViewJules, Supports: supports})
-		if err != nil || !res.OK {
-			t.Fatalf("jules for a %s gateway: %+v %v", name, res, err)
-		}
-		if err := res.Validate(); err != nil {
-			t.Errorf("jules for a %s gateway: %v", name, err)
-		}
-		for _, problem := range scene.Check(res.Root, &m) {
-			if !formInArgument.MatchString(problem) {
-				t.Errorf("jules for a %s gateway: %s", name, problem)
-			}
-		}
-	}
-}
-
 // vesta has no sheet views, so there is nothing for plugintest.Draw to
 // draw with arguments.
 func TestNoSheets(t *testing.T) {
@@ -68,18 +28,19 @@ func TestNoSheets(t *testing.T) {
 
 func TestScenesEmptyAndFilled(t *testing.T) {
 	r := newRig(t)
-	checkPlugin(t, r.p)
+	plugintest.CheckPlugin(t, r.p)
 	stock(r)
-	checkPlugin(t, r.p)
-	// The quiet hours button, one problem for each of its two fields, is
-	// the only thing left out, and it is there.
+	plugintest.CheckPlugin(t, r.p)
+	// The quiet hours button gives both times in one argument,
+	// "{{form.from}}-{{form.to}}"; scene.Check accepts that since SDK v0.1.1,
+	// as the gateway does, so the jules tile has no problems.
 	m := r.p.Manifest()
 	jules, err := r.p.View(protocol.ViewRequest{View: engine.ViewJules, Supports: sdk.AllCapabilities})
 	if err != nil {
 		t.Fatal(err)
 	}
 	problems := scene.Check(jules.Root, &m)
-	if len(problems) != 2 || !formInArgument.MatchString(problems[0]) || !formInArgument.MatchString(problems[1]) {
+	if len(problems) != 0 {
 		t.Errorf("scene.Check on jules: %v", problems)
 	}
 }
