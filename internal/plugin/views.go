@@ -124,7 +124,7 @@ func (v *viewer) board() scene.Node {
 
 	caption := "Blank"
 	if c := st.Current; c != nil {
-		who := engine.AuthorName(c.Post.Author)
+		who := v.e.AuthorName(c.Post.Author)
 		if c.Post.Kind != "" {
 			who += " · " + kindNames[c.Post.Kind]
 		}
@@ -303,7 +303,7 @@ func (v *viewer) next() scene.Node {
 	if pend := v.s.State.Pending; len(pend) > 0 {
 		lines := make([]string, 0, len(pend))
 		for _, p := range pend {
-			who := engine.AuthorName(p.Source)
+			who := v.e.AuthorName(p.Source)
 			valid := "until a later one replaces it"
 			if p.ValidUntil != nil {
 				valid = "if the hold ends by " + v.e.When(v.s.Now, *p.ValidUntil)
@@ -447,6 +447,9 @@ func (v *viewer) jules() scene.Node {
 		rules = append(rules, fmt.Sprintf("At most %d an hour.", s.Jules.PerHour))
 	}
 	rules = append(rules, "Never over a held message.")
+	if n := s.Members.PerHour; n > 0 && len(v.s.State.Rate.Members) > 0 {
+		rules = append(rules, fmt.Sprintf("Household members: %d an hour each.", n))
+	}
 	kids = append(kids, scene.Text(strings.Join(rules, " "), "caption"))
 
 	from, to := s.Quiet.From, s.Quiet.To
@@ -520,7 +523,7 @@ func (v *viewer) history() scene.Node {
 
 // what says what happened to a post, without repeating its text.
 func (v *viewer) what(ev engine.Event) string {
-	who := engine.AuthorName(ev.Post.Author)
+	who := v.e.AuthorName(ev.Post.Author)
 	if ev.Post.Kind != "" {
 		who += " · " + kindNames[ev.Post.Kind]
 	}

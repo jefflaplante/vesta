@@ -23,6 +23,8 @@ const Guide = `The owner has a small split-flap message board at home. These too
 
 **Scheduling.** ` + "`schedule_add`" + ` takes text, ` + "`at`" + ` (24-hour HH:MM, the owner's time zone) and ` + "`repeat`" + ` (once, daily, weekdays, weekends). ` + "`schedule_skip`" + ` skips one run only.
 
+**Household members.** For a member of the household who is not the owner, only ` + "`show`, `preview`" + ` and, where you have it, ` + "`send`" + ` apply. Their message carries their name; when it waits or is refused, tell them why and leave it there.
+
 **Drafts.** When the owner wants to see a message before it goes up, use ` + "`draft_set`" + `: it puts the text in their Compose field and sends nothing.
 
 Never read or write vesta's files yourself, and never call ` + "`tick`" + `: the gateway's timer runs it.`

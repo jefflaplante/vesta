@@ -21,6 +21,9 @@ type Config struct {
 	// Dir is the state directory. Empty means VESTA_DIR, else
 	// ~/.local/share/vesta.
 	Dir string `yaml:"dir,omitempty"`
+	// OwnerName is what the owner is called where the household reads it
+	// too (VESTA_OWNER_NAME). Empty means "You".
+	OwnerName string `yaml:"owner_name,omitempty"`
 
 	// TokenFrom, LocalTokenFrom, LocalURLFrom and APIModeFrom say where
 	// Load took each value from: "$NAME" for an environment variable,
@@ -162,6 +165,10 @@ func Load() (*Config, error) {
 	if envAPIMode := os.Getenv("VESTABOARD_API_MODE"); envAPIMode != "" {
 		cfg.APIMode = envAPIMode
 		cfg.APIModeFrom = "$VESTABOARD_API_MODE"
+	}
+
+	if name := os.Getenv("VESTA_OWNER_NAME"); name != "" {
+		cfg.OwnerName = name
 	}
 
 	// Default APIMode if empty

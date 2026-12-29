@@ -83,6 +83,9 @@ func New(o Options) *sdk.Plugin {
 // offered to it. The SDK reads a device as the owner's hand, so it is
 // mapped here to keep vesta's rules as they were.
 func caller(c *sdk.Call) engine.Caller {
+	if c.Context.Member() != "" {
+		return engine.Caller{Origin: c.Origin(), Interactive: c.Attended(), Member: c.Context.Principal}
+	}
 	if c.Origin() == protocol.OriginDevice {
 		return engine.Caller{Origin: engine.OriginAgent}
 	}
@@ -116,7 +119,8 @@ func (v *vesta) run(fn op) sdk.Handler {
 		if err != nil {
 			return nil, err
 		}
-		res, err := fn(v.e, caller(c), a)
+		who := caller(c)
+		res, err := fn(v.e.For(who), who, a)
 		if err != nil {
 			reason, ok := refused(err)
 			if !ok {

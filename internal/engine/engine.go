@@ -27,11 +27,19 @@ type Caller struct {
 	// Interactive is true for an agent turn a person is in. A scheduled or
 	// background turn is not interactive.
 	Interactive bool
+	// Member is the household member the call is for ("m_alice"), "" for
+	// the owner and the system.
+	Member string
+	// memberSend marks the one change a member may make (sendAsMember).
+	memberSend bool
 }
 
 // Owner reports whether the call is the owner's own: a terminal, a tap, or
 // a model turn the owner is talking in.
 func (c Caller) Owner() bool {
+	if c.Member != "" {
+		return false
+	}
 	return c.Origin == OriginCLI || c.Origin == OriginTap || (c.Origin == OriginAgent && c.Interactive)
 }
 
@@ -93,6 +101,11 @@ type Engine struct {
 	MinGap time.Duration
 	// HistoryMaxBytes overrides the rotation size; tests set it.
 	HistoryMaxBytes int64
+	// OwnerName is what the owner is called on the tiles the household also
+	// sees. Empty: "You".
+	OwnerName string
+	// reader is the member the engine speaks to (For), "" for the owner.
+	reader string
 }
 
 // tx is one locked read-change-write.
@@ -160,6 +173,9 @@ func (t *tx) event(kind string, p *Post, reason string) {
 // should now show, saves and writes the history lines. A Refusal from fn
 // keeps its history lines and nothing else.
 func (e *Engine) update(c Caller, fn func(t *tx) (*Result, error)) (*Result, error) {
+	if c.Member != "" && !c.memberSend {
+		return nil, refuse("only the owner can change this; a household member can read the board and send a message")
+	}
 	if err := os.MkdirAll(e.Dir, 0o700); err != nil {
 		return nil, err
 	}
@@ -450,6 +466,8 @@ func (t *tx) release(reason string) {
 			t.event(EventDropped, &post, "its time passed while the board was held")
 		case p.Source == AuthorSchedule && p.ValidUntil == nil && i != lastOpen:
 			t.event(EventDropped, &post, "a later scheduled message took its place")
+		case isMember(p.Source) && t.quiet():
+			t.event(EventDropped, &post, "quiet hours had begun")
 		case p.Source == AuthorJules && t.julesRefusal(post.Kind) != "":
 			t.event(EventDropped, &post, t.julesRefusal(post.Kind))
 		default:

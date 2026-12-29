@@ -33,6 +33,9 @@ func ownerOnly(c Caller, what string) error {
 // in quiet hours and over a hold. From a turn no person is in it is the
 // assistant's own post, kind alert.
 func (e *Engine) Send(c Caller, a SendArgs) (*Result, error) {
+	if c.Member != "" {
+		return e.sendAsMember(c, a)
+	}
 	if !c.Owner() {
 		a.Kind = "alert"
 		return e.Post(c, a)
@@ -57,6 +60,9 @@ func (e *Engine) Send(c Caller, a SendArgs) (*Result, error) {
 // Post shows a message in the assistant's lane. It is refused when the
 // owner's settings say so, and waits when the board is held.
 func (e *Engine) Post(c Caller, a SendArgs) (*Result, error) {
+	if c.Member != "" {
+		return e.sendAsMember(c, a)
+	}
 	return e.update(c, func(t *tx) (*Result, error) {
 		if !validKind(a.Kind) {
 			return nil, refuse("kind must be one of %s", strings.Join(Kinds, ", "))
@@ -390,6 +396,12 @@ func (e *Engine) SetSetting(c Caller, key, value string) (*Result, error) {
 				return nil, err
 			}
 			s.Jules.PerHour = n
+		case key == "members.per_hour":
+			n, err := number(0, 60)
+			if err != nil {
+				return nil, err
+			}
+			s.Members.PerHour = n
 		case key == "quiet":
 			if value == "" || strings.EqualFold(value, "off") {
 				s.Quiet = Quiet{}
@@ -425,7 +437,7 @@ func (e *Engine) SetSetting(c Caller, key, value string) (*Result, error) {
 			}
 			s.ReadEveryMinutes = n
 		default:
-			return nil, refuse("there is no setting %q; the settings are jules.enabled, jules.kinds.<kind>, jules.per_hour, quiet, quiet.from, quiet.to, hold_minutes, read_every_minutes", key)
+			return nil, refuse("there is no setting %q; the settings are jules.enabled, jules.kinds.<kind>, jules.per_hour, members.per_hour, quiet, quiet.from, quiet.to, hold_minutes, read_every_minutes", key)
 		}
 		t.event(EventSettings, nil, key+" = "+value)
 		t.touch(ViewJules, ViewBoard)

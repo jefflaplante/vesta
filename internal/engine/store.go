@@ -99,6 +99,9 @@ func (e *Engine) loadState() (*State, error) {
 	if st.Settings.Jules.Kinds == nil {
 		st.Settings.Jules.Kinds = map[string]bool{}
 	}
+	if st.Settings.Members == nil {
+		st.Settings.Members = &MemberSettings{PerHour: DefaultMemberPerHour}
+	}
 	if st.Settings.HoldMinutes <= 0 || st.Settings.HoldMinutes > MaxHoldMinutes {
 		st.Settings.HoldMinutes = DefaultHoldMinutes
 	}

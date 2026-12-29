@@ -44,21 +44,6 @@ func (e *Engine) Snapshot(historyLimit int) (*Snapshot, error) {
 	return snap, err
 }
 
-// AuthorName is how an author is named to the owner.
-func AuthorName(author string) string {
-	switch author {
-	case AuthorOwner:
-		return "You"
-	case AuthorJules:
-		return "Jules"
-	case AuthorSchedule:
-		return "Schedule"
-	case AuthorElsewhere:
-		return "Elsewhere"
-	}
-	return author
-}
-
 // Show describes the board: the current post, who put it there, until
 // when, the hold and the next three scheduled runs.
 func (e *Engine) Show() (*Result, error) {
@@ -73,7 +58,7 @@ func (e *Engine) Show() (*Result, error) {
 		sb.WriteString("The board is blank.\n")
 	} else {
 		p := st.Current.Post
-		who := AuthorName(p.Author)
+		who := e.AuthorName(p.Author)
 		if p.Kind != "" {
 			who += " (" + p.Kind + ")"
 		}
@@ -203,7 +188,7 @@ func (e *Engine) EventLine(ev Event) string {
 	text, who := "", ""
 	if ev.Post != nil {
 		text = api.CellsLine(api.LayOut(ev.Post.Text, e.Device, ev.Post.Align).Cells, e.Device)
-		who = AuthorName(ev.Post.Author)
+		who = e.AuthorName(ev.Post.Author)
 		if ev.Post.Kind != "" {
 			who += " " + ev.Post.Kind
 		}
