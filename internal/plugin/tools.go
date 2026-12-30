@@ -19,11 +19,11 @@ var (
 )
 
 var (
-	propText  = schema.String(`The message. Upper case letters, digits and !@#$()*-+&=;:'"%,./? only; \n starts a new line; {red} {orange} {yellow} {green} {blue} {violet} {white} are colored flaps and <3 is a heart.`)
-	propAlign = schema.String("left (default) or center.", "left", "center")
-	propDwell = schema.Integer("How long it stays, in minutes; 0 means until something replaces it.")
-	propAfter = schema.String("What the board shows when the time is up: previous (default, the message before) or blank.", "previous", "blank")
-	propID    = schema.String("An id as the tools print it (8 characters).")
+	propText  = schema.String(`3 lines of 15 flaps: capitals, digits, common punctuation; \n, {red} and the other colors, <3.`)
+	propAlign = schema.String("Default left.", "left", "center")
+	propDwell = schema.Integer("0: until something replaces it.")
+	propAfter = schema.String("Shown when its time is up. Default previous.", "previous", "blank")
+	propID    = schema.String("")
 )
 
 // scalar is a value that is text, a number or true/false, read as text.
@@ -35,11 +35,11 @@ func scalar(desc string) map[string]any {
 func scheduleProps(more map[string]any) map[string]any {
 	p := map[string]any{
 		"text": propText, "align": propAlign, "dwell_minutes": propDwell, "after": propAfter,
-		"at":      schema.String("The time, 24-hour HH:MM, in the owner's zone."),
-		"repeat":  schema.String("once (default), daily, weekdays or weekends.", "once", "daily", "weekdays", "weekends"),
-		"date":    schema.String("For once: the day, YYYY-MM-DD. Default: the next time the clock shows `at`."),
-		"if_held": schema.String("What a run does when the board is held: wait (default; shown when the hold ends if still current) or skip.", "wait", "skip"),
-		"enabled": schema.Boolean("false keeps the item without running it."),
+		"at":      schema.String("24-hour HH:MM."),
+		"repeat":  schema.String("Default once.", "once", "daily", "weekdays", "weekends"),
+		"date":    schema.String("For once: YYYY-MM-DD. Default: the next `at`."),
+		"if_held": schema.String("wait (default): shown when the hold ends, if still current.", "wait", "skip"),
+		"enabled": schema.Boolean("false keeps it without running it."),
 	}
 	for k, v := range more {
 		p[k] = v
@@ -61,12 +61,12 @@ var everyView = []string{engine.ViewBoard, engine.ViewCompose, engine.ViewNext, 
 func (v *vesta) tools() []sdk.Tool {
 	return []sdk.Tool{
 		{
-			Name: "show", Description: "What the board shows now: the message, who put it there, until when, whether it is held, and the next three scheduled messages.",
+			Name: "show", Description: "What the board shows now, who put it there, until when, whether it is held, and the next three scheduled messages.",
 			Effect: sdk.Read, Origins: notTimer,
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) { return e.Show() }),
 		},
 		{
-			Name: "preview", Description: "Lay a message out without sending it: the rows as the board would show them, how many flaps it uses and whether it fits. Call it before send or post.",
+			Name: "preview", Description: "Lay a message out without sending it: the rows as the board would show them and whether it fits. Call it before send or post.",
 			Effect: sdk.Read, Origins: notTimer, Arg: "text",
 			Input: schema.Object(map[string]any{"text": propText, "align": propAlign}, "text"),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
@@ -74,7 +74,7 @@ func (v *vesta) tools() []sdk.Tool {
 			}),
 		},
 		{
-			Name: "send", Description: "Put a message on the board for the owner, who asked for it in this conversation. It always goes through. In a turn the owner is not in it is treated as post, kind alert.",
+			Name: "send", Description: "Put a message on the board that the owner asked for in this conversation. It always goes through. In a turn the owner is not in, it is treated as post, kind alert.",
 			Effect: sdk.Write, Changes: everyView, Origins: notTimer, Arg: "text",
 			Input: schema.Object(map[string]any{"text": propText, "align": propAlign, "dwell_minutes": propDwell, "after": propAfter}, "text"),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
@@ -82,15 +82,15 @@ func (v *vesta) tools() []sdk.Tool {
 			}),
 		},
 		{
-			Name: "post", Description: "Put a message on the board unasked, as the assistant. The owner's settings decide: it is refused when posts or this kind are off, in quiet hours or over the hourly limit, and it waits when the board is held. A refusal is final.",
+			Name: "post", Description: "Put a message on the board that nobody asked for just now. The owner's settings decide: refused when posts or this kind are off, in quiet hours or over the hourly limit; it waits while the board is held. A refusal is final.",
 			Effect: sdk.Write, Changes: everyView, Origins: notTimer, Arg: "text",
 			Input: schema.Object(map[string]any{
 				"text":          propText,
-				"kind":          schema.String("What the post is: brief (morning brief), meeting (next meeting), nudge (journal nudge), alert (urgent) or idle (a line for a blank board).", engine.Kinds...),
+				"kind":          schema.String("brief: morning brief; meeting: the next one; nudge: journal; alert: urgent; idle: a line for a blank board.", engine.Kinds...),
 				"align":         propAlign,
-				"dwell_minutes": schema.Integer("How long it stays, in minutes (default 15); 0 means until something replaces it."),
+				"dwell_minutes": schema.Integer("Default 15; 0: until something replaces it."),
 				"after":         propAfter,
-				"valid_minutes": schema.Integer("How long the post is still worth showing if the board is held (default: dwell_minutes)."),
+				"valid_minutes": schema.Integer("How long it is worth showing after a hold. Default dwell_minutes."),
 			}, "text", "kind"),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
 				return e.Post(c, engine.SendArgs{Text: a.Str("text"), Kind: a.Str("kind"), Align: a.Str("align"), DwellMinutes: a.IntPtr("dwell_minutes"), After: a.Str("after"), ValidMinutes: a.IntPtr("valid_minutes")})
@@ -102,12 +102,12 @@ func (v *vesta) tools() []sdk.Tool {
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) { return e.Clear(c) }),
 		},
 		{
-			Name: "hold", Description: "Hold the board: nothing scheduled and nothing from the assistant replaces it until the hold ends. Every hold ends by itself. The owner's only.",
+			Name: "hold", Description: "Hold the board: nothing scheduled and nothing of yours replaces it until the hold ends. The owner's only.",
 			Effect: sdk.Write, Changes: everyView, Origins: owners,
 			Input: schema.Object(map[string]any{
-				"on":      schema.Boolean("true to hold, false to end the hold."),
-				"minutes": schema.Integer("How long, 1 to 1440 (default: the owner's setting, 240)."),
-				"until":   schema.String("Instead of minutes: hold until the clock next shows this time, HH:MM."),
+				"on":      schema.Boolean("false ends the hold."),
+				"minutes": schema.Integer("1 to 1440. Default: the owner's setting."),
+				"until":   schema.String("Instead of minutes: HH:MM."),
 			}, "on"),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
 				on := a.BoolPtr("on")
@@ -115,7 +115,7 @@ func (v *vesta) tools() []sdk.Tool {
 			}),
 		},
 		{
-			Name: "show_now", Description: "Show a scheduled message, a saved message or a message from the history right now. The owner's only.",
+			Name: "show_now", Description: "Show a scheduled, saved or past message right now. The owner's only.",
 			Effect: sdk.Write, Changes: everyView, Origins: owners, Arg: "id",
 			Input: schema.Object(map[string]any{"id": propID}, "id"),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
@@ -147,9 +147,9 @@ func (v *vesta) tools() []sdk.Tool {
 			}),
 		},
 		{
-			Name: "schedule_skip", Description: "Skip the next run of a scheduled message, and only that run. The owner's only.",
+			Name: "schedule_skip", Description: "Skip only the next run of a scheduled message. The owner's only.",
 			Effect: sdk.Write, Changes: everyView, Origins: owners, Arg: "id",
-			Input: schema.Object(map[string]any{"id": propID, "skip": schema.Boolean("false takes the skip back (default true).")}, "id"),
+			Input: schema.Object(map[string]any{"id": propID, "skip": schema.Boolean("false takes the skip back.")}, "id"),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
 				skip := true
 				if b := a.BoolPtr("skip"); b != nil {
@@ -164,7 +164,7 @@ func (v *vesta) tools() []sdk.Tool {
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) { return e.ListSchedule() }),
 		},
 		{
-			Name: "saved_add", Description: "Keep a message to show again later. With the id of a saved message, replace that one.",
+			Name: "saved_add", Description: "Keep a message to show again later. With a saved message's id, replace it.",
 			Effect: sdk.Write, Changes: []string{engine.ViewCompose}, Origins: notTimer, Arg: "text",
 			Input: schema.Object(map[string]any{"text": propText, "align": propAlign, "id": propID}, "text"),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
@@ -185,17 +185,17 @@ func (v *vesta) tools() []sdk.Tool {
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) { return e.ListSaved() }),
 		},
 		{
-			Name: "history", Description: "What happened on the board, newest first: what was shown, by whom, and every post that was refused, held back or dropped, with the reason.",
+			Name: "history", Description: "What was shown and by whom, newest first, and every post refused, held back or dropped, with the reason.",
 			Effect: sdk.Read, Origins: notTimer,
-			Input: schema.Object(map[string]any{"limit": schema.Integer("How many lines (default 20, at most 200).")}),
+			Input: schema.Object(map[string]any{"limit": schema.Integer("Default 20, at most 200.")}),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
 				return e.History(a.Int("limit"))
 			}),
 		},
 		{
-			Name: "draft_set", Description: "Put text in the owner's Compose field for them to look at and send. With editing_id and no text it loads that scheduled message, saved message or history line.",
+			Name: "draft_set", Description: "Put text in the owner's Compose field for them to look at and send; sends nothing. With editing_id and no text it loads that message.",
 			Effect: sdk.Write, Changes: []string{engine.ViewCompose}, Origins: notTimer, Arg: "text",
-			Input: schema.Object(map[string]any{"text": propText, "align": propAlign, "editing_id": schema.String("The id of the message being edited.")}),
+			Input: schema.Object(map[string]any{"text": propText, "align": propAlign, "editing_id": schema.String("")}),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
 				return e.SetDraft(c, a.Str("text"), a.Str("align"), a.Str("editing_id"))
 			}),
@@ -212,7 +212,7 @@ func (v *vesta) tools() []sdk.Tool {
 			}),
 		},
 		{
-			Name: "tick", Description: "The board's clock, run by the gateway's timer about once a minute: ends holds and dwells whose time is up, fires scheduled messages, reads the board back. You never need to call it.",
+			Name: "tick", Description: "The board's clock, run by the gateway's timer. You never need to call it.",
 			Effect: sdk.Write, Changes: everyView, Origins: sdk.Anyone,
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) { return e.Tick(c) }),
 		},
