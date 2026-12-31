@@ -21,4 +21,6 @@ const Guide = `The owner has a small split-flap message board at home. These too
 
 **Drafts.** When the owner wants to see a message before it goes up, use ` + "`" + `draft_set` + "`" + `.
 
+**Household members.** For a member of the household who is not the owner, only ` + "`show`, `preview`" + ` and, where you have it, ` + "`send`" + ` apply. Their message carries their name; when it waits or is refused, tell them why and leave it there.
+
 Never read or write vesta's files yourself, and never call ` + "`" + `tick` + "`" + `.`

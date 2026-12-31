@@ -74,7 +74,7 @@ func (v *vesta) tools() []sdk.Tool {
 			}),
 		},
 		{
-			Name: "send", Description: "Put a message on the board that the owner asked for in this conversation. It always goes through. In a turn the owner is not in, it is treated as post, kind alert.",
+			Name: "send", Description: "Put a message on the board that the person asked for in this conversation. The owner's always goes through; a household member's shows their name, stays at most an hour, and may wait or be refused. In a turn nobody is in, it is treated as post, kind alert.",
 			Effect: sdk.Write, Changes: everyView, Origins: notTimer, Arg: "text",
 			Input: schema.Object(map[string]any{"text": propText, "align": propAlign, "dwell_minutes": propDwell, "after": propAfter}, "text"),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {
@@ -204,7 +204,7 @@ func (v *vesta) tools() []sdk.Tool {
 			Name: "settings_set", Description: "Change one of the owner's settings. It works from a tap or the command line only: the assistant cannot change its own limits.",
 			Effect: sdk.Write, Changes: everyView, Origins: sdk.OwnerOnly, Arg: "key",
 			Input: schema.Object(map[string]any{
-				"key":   schema.String("jules.enabled, jules.kinds.<kind>, jules.per_hour (0 = no limit), quiet (HH:MM-HH:MM or off), quiet.from, quiet.to, hold_minutes, read_every_minutes (0 = never)."),
+				"key":   schema.String("jules.enabled, jules.kinds.<kind>, jules.per_hour (0 = no limit), members.per_hour (messages per household member, 0 = none), quiet (HH:MM-HH:MM or off), quiet.from, quiet.to, hold_minutes, read_every_minutes (0 = never)."),
 				"value": scalar("The new value. on, off or toggle for a switch."),
 			}, "key", "value"),
 			Run: v.run(func(e *engine.Engine, c engine.Caller, a Args) (*engine.Result, error) {

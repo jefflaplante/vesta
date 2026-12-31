@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Who wrote a post.
+// Who wrote a post. A household member's is their principal, "m_alice".
 const (
 	AuthorOwner     = "owner"
 	AuthorJules     = "jules"
@@ -87,6 +87,8 @@ type Quiet struct {
 type Settings struct {
 	Jules JulesSettings `json:"jules"`
 	Quiet Quiet         `json:"quiet"`
+	// Members is nil in a state from before household members could post.
+	Members *MemberSettings `json:"members,omitempty"`
 	// HoldMinutes is how long a hold lasts when none is asked for.
 	HoldMinutes int `json:"hold_minutes"`
 	// ReadEveryMinutes is how often a tick reads the board back; 0 never.
@@ -108,6 +110,7 @@ func DefaultSettings() Settings {
 			PerHour: 2,
 		},
 		Quiet:            Quiet{From: "22:00", To: "07:00"},
+		Members:          &MemberSettings{PerHour: DefaultMemberPerHour},
 		HoldMinutes:      DefaultHoldMinutes,
 		ReadEveryMinutes: 5,
 	}
@@ -116,7 +119,7 @@ func DefaultSettings() Settings {
 // Pending is a post that could not be shown because the board was held.
 type Pending struct {
 	Post Post `json:"post"`
-	// Source is AuthorJules or AuthorSchedule.
+	// Source is AuthorJules, AuthorSchedule or a member.
 	Source   string    `json:"source"`
 	QueuedAt time.Time `json:"queued_at"`
 	// ValidUntil is when the post stops being worth showing. Nil (a
@@ -149,6 +152,8 @@ type State struct {
 // cap.
 type RateCounts struct {
 	JulesShown []time.Time `json:"jules_shown,omitempty"`
+	// Members is when each household member's messages were taken.
+	Members map[string][]time.Time `json:"members,omitempty"`
 }
 
 // Repeats of a scheduled item.

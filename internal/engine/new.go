@@ -22,7 +22,7 @@ func New(cfg *config.Config) (*Engine, error) {
 	if err != nil {
 		return nil, err
 	}
-	e := &Engine{Dir: dir, Device: cfg.Device, Loc: loc, Board: board, Now: time.Now, Sleep: time.Sleep}
+	e := &Engine{Dir: dir, Device: cfg.Device, Loc: loc, Board: board, Now: time.Now, Sleep: time.Sleep, OwnerName: cfg.OwnerName}
 	if cfg.APIMode == config.APIModeCloud {
 		e.MinGap = cloudMinGap
 	}

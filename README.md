@@ -342,6 +342,31 @@ read or written) is a protocol failure: exit status 1, the reason on
 stderr. One vesta at a time changes the state; another waits up to 10
 seconds, then answers that vesta is busy.
 
+### The rest of the household
+
+There is one board, so household members share your vesta: in Conduit's
+entry, `"members": "shared"` with the tools you choose for them.
+
+```json
+"members": "shared", "member_tools": ["show", "preview"],
+"household_views": ["board"], "env": {"VESTA_OWNER_NAME": "Jo"}
+```
+
+`show` and `preview` read the board. Members can post only if you add
+`send` to the list. A member's message:
+
+- carries their name in `show`, on the board tile and in the history;
+- goes up only when they ask for it in a chat, and stays at most an hour;
+- waits when you hold the board, and is refused in the quiet hours;
+- counts against a limit for each person: 3 an hour, or
+  `vesta settings_set members.per_hour N` (0 stops them all).
+
+Everything else is refused to a member, whatever the list says: clear,
+hold, the schedule, saved messages, the draft and the settings. If you add
+`history` or `schedule_list`, they read all of it. `VESTA_OWNER_NAME` (or
+`owner_name` in the config) names you on a shared tile, which otherwise says
+"You" to everybody.
+
 ### Wrap vectors
 
 `internal/api.LayOut` is the one place text becomes flaps. Clients that draw
