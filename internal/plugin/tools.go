@@ -36,7 +36,7 @@ func scheduleProps(more map[string]any) map[string]any {
 	p := map[string]any{
 		"text": propText, "align": propAlign, "dwell_minutes": propDwell, "after": propAfter,
 		"at":      schema.String("24-hour HH:MM."),
-		"repeat":  schema.String("Which days it runs. Without it, once only.", "once", "daily", "weekdays", "weekends"),
+		"repeat":  schema.String("Which days it runs. A new one runs once only unless this is given.", "once", "daily", "weekdays", "weekends"),
 		"date":    schema.String("For once: YYYY-MM-DD. Default: the next `at`."),
 		"if_held": schema.String("wait (default): shown when the hold ends, if still current.", "wait", "skip"),
 		"enabled": schema.Boolean("false keeps it without running it."),
